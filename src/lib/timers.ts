@@ -1,0 +1,79 @@
+/**
+ * Deterministic timer detection for instruction steps.
+ * No AI, no DOM dependencies.
+ */
+
+export interface DetectedTimer {
+  start: number;
+  end: number;
+  /** Text shown on the timer pill, e.g. "25–30 minutes". */
+  text: string;
+  /** Lower bound of the duration, in seconds. */
+  seconds: number;
+  /** Upper bound for ranges, otherwise null. */
+  maxSeconds: number | null;
+}
+
+const DURATION_PATTERN =
+  /\b(?:for\s+|about\s+|approx(?:imately)?\s+|at least\s+|around\s+)?(\d+(?:\.\d+)?)(?:\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?))?\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)(?:\s+(?:and\s+)?(\d+(?:\.\d+)?)\s*(minutes?|mins?|seconds?|secs?))?\b/gi;
+
+function toSeconds(value: number, unit: string): number {
+  const normalized = unit.toLowerCase();
+  if (normalized.startsWith("h")) return value * 3600;
+  if (normalized.startsWith("m")) return value * 60;
+  return value;
+}
+
+/** Find every duration phrase in a block of instruction text. */
+export function findTimers(text: string): DetectedTimer[] {
+  const timers: DetectedTimer[] = [];
+  if (!text) return timers;
+
+  DURATION_PATTERN.lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = DURATION_PATTERN.exec(text)) !== null) {
+    const [full, minRaw, maxRaw, unit, extraRaw, extraUnit] = match;
+    const lower = toSeconds(Number(minRaw), unit);
+    const upper = maxRaw ? toSeconds(Number(maxRaw), unit) : null;
+    const extra = extraRaw && extraUnit ? toSeconds(Number(extraRaw), extraUnit) : 0;
+    const seconds = lower + extra;
+    const maxSeconds = upper !== null ? upper + extra : null;
+
+    if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 86_400) continue;
+
+    const firstDigit = full.search(/\d/);
+    const offset = match.index + (firstDigit >= 0 ? firstDigit : 0);
+    timers.push({
+      start: offset,
+      end: match.index + full.length,
+      text: text.slice(offset, match.index + full.length).trim(),
+      seconds,
+      maxSeconds,
+    });
+  }
+
+  return timers;
+}
+
+/** Format seconds as mm:ss (or h:mm:ss for long timers). */
+export function formatTimerClock(totalSeconds: number): string {
+  const safe = Math.max(0, Math.ceil(totalSeconds));
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const seconds = safe % 60;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return hours > 0
+    ? `${hours}:${pad(minutes)}:${pad(seconds)}`
+    : `${pad(minutes)}:${pad(seconds)}`;
+}
+
+/** Format a duration in words, e.g. 5400 → "1 hr 30 min". */
+export function formatDuration(seconds: number): string {
+  const safe = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.round((safe % 3600) / 60);
+  if (hours > 0 && minutes > 0) return `${hours} hr ${minutes} min`;
+  if (hours > 0) return `${hours} hr`;
+  return `${Math.max(1, minutes)} min`;
+}

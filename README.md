@@ -1,0 +1,341 @@
+# Opskrifter
+
+A self-hosted recipe vault for the recipes you actually cook. Import from a URL,
+a cookbook photo, a YouTube video, or type one in by hand — everything is stored in
+one database shape and rendered by the same calm, distraction-free layout.
+
+Built for a single household and deployed as one container with Dockge. The UI is
+English; kitchen units are Danish (`g`, `dl`, `spsk`, `tsk`, `stk`, `°C`).
+
+## Features
+
+- **One unified recipe layout.** Blog imports, photo OCR, YouTube imports, AI
+  variants, and manual recipes all use the same cards, detail page, and Cook Mode.
+- **URL import.** JSON-LD (`schema.org/Recipe`) is read first; pages without it
+  fall back to Readability plus DeepSeek extraction. Scraped HTML is never stored
+  or rendered.
+- **Photo & cookbook OCR.** Upload a JPEG, PNG, WebP, GIF, or AVIF photo and edit
+  the extracted recipe before saving.
+- **YouTube import.** Uses captions when available and falls back to the video
+  description with an explicit warning.
+- **Local image archive.** Hero images are re-encoded to WebP (1600 px + 640 px
+  thumbnail) and stored in `data/images`. Dead source links cannot break a recipe.
+- **Danish kitchen units.** US imports are converted on ingest (`cups → dl`,
+  `oz/lb → g`, `tbsp/tsp → spsk/tsk`, `°F → °C`). Amounts use fractions and a
+  decimal comma (`2,4 dl`, `1½ tsk`).
+- **Serving scaler.** ½×, 1×, 2×, 3×, or a custom 0.1–20 factor. Ingredient
+  amounts and inline amounts inside steps update live.
+- **Cook Mode.** Fullscreen, extra-large type, Wake Lock, ingredient/step
+  check-offs persisted per session, progress counter, and clickable duration pills.
+- **Multi-timer dock.** Start timers from any step; pause, reset, or remove them.
+  A Web Audio chime and browser notification fire when a timer finishes. Timers
+  keep running in a compact dock when Cook Mode is closed.
+- **Modify with AI.** Ask for a dairy-free version, an air-fryer adaptation, or a
+  substitution; review the proposed changes and save the result as a linked variant.
+- **Kitchen notes & rating.** Personal notes and a 1–5 star rating per recipe.
+- **Smart Fridge Search.** Describe what you have; DeepSeek ranks saved recipes and
+  shows matched and missing ingredients.
+- **Auto-tags & macros.** Imported recipes are enriched with tags, cuisine, meal
+  type, times, and per-serving nutrition when those fields are missing. AI macros
+  are visibly marked as AI-estimated; source-provided nutrition wins.
+- **Optional shared-password gate.** Set `APP_PASSWORD` to protect the whole vault.
+
+## Stack
+
+| Concern | Choice |
+| --- | --- |
+| Framework | Next.js 16 App Router, React 19, TypeScript 5.9 |
+| Styling | Tailwind CSS 4 (CSS-first) |
+| Database | SQLite via `better-sqlite3` + Drizzle ORM |
+| Validation | Zod 4 |
+| AI | Official `openai` SDK → DeepSeek `deepseek-flash` |
+| Scraping | `cheerio`, `@mozilla/readability`, `jsdom`, `undici` |
+| Images | `sharp` → local WebP |
+| Tests | Vitest + Playwright |
+
+The app is a single Next.js process. SQLite and images live under `DATA_DIR`
+(`/app/data` in Docker); there is no separate database service.
+
+## Local development
+
+Requirements: Node.js 22+ and npm.
+
+```bash
+git clone https://github.com/peterbrinck36-a11y/Opskrifter.git
+cd Opskrifter
+npm install
+cp .env.example .env.local
+```
+
+Edit `.env.local`:
+
+```dotenv
+DEEPSEEK_API_KEY=sk-your-key
+DATA_DIR=./data
+PORT=3000
+```
+
+Then create the database and load the sample recipes:
+
+```bash
+npm run db:migrate
+npm run db:seed
+npm run dev
+```
+
+Open <http://localhost:3000>. The seed is idempotent; `npm run db:seed -- --force`
+deletes all recipes and reseeds the three samples.
+
+`data/` and `.env.local` are gitignored. Your personal recipes and API key never
+belong in Git.
+
+### AI key
+
+Create a key at <https://platform.deepseek.com>. It is read only on the server.
+Never rename it to `NEXT_PUBLIC_*`.
+
+Without a key the vault still works for manual recipes, deterministic JSON-LD URL
+imports, browsing, scaling, Cook Mode, and timers. Photo OCR, YouTube extraction,
+Readability fallback, AI variants, fridge search, and enrichment return a clear
+`503 AI_NOT_CONFIGURED` error instead of failing silently.
+
+## Docker Compose (local or any Docker host)
+
+```bash
+cp .env.example .env
+# edit .env and set DEEPSEEK_API_KEY (and optionally APP_PASSWORD)
+docker compose up -d --build
+```
+
+Open <http://localhost:3000>. The health endpoint is
+<http://localhost:3000/api/health>.
+
+The container:
+
+- runs the Next.js standalone server on port `3000`;
+- persists `./data` to `/app/data` (SQLite + images);
+- builds native modules (`better-sqlite3`, `sharp`) in the build stages only;
+- starts as root just long enough to fix ownership of the bind mount, then drops
+  to the unprivileged `nextjs` user;
+- includes a Docker `HEALTHCHECK` against `/api/health`.
+
+To stop:
+
+```bash
+docker compose down
+```
+
+`docker compose down -v` is not needed and will not remove the bind-mounted
+`./data` directory.
+
+## Deploy with Dockge
+
+Dockge runs each stack from its own directory. This compose file builds from the
+repository (`build: .`), so the stack directory must contain the source code,
+`Dockerfile`, and `drizzle/` — not just `compose.yaml`.
+
+### 1. Put the repository in the Dockge stacks directory
+
+On the Docker host (the default Dockge stacks path is `/opt/stacks`):
+
+```bash
+cd /opt/stacks
+git clone https://github.com/peterbrinck36-a11y/Opskrifter.git opskrifter
+cd opskrifter
+cp .env.example .env
+```
+
+Edit `.env`:
+
+```dotenv
+DEEPSEEK_API_KEY=sk-your-key
+APP_PASSWORD=a-long-shared-password
+SESSION_SECRET=a-random-32-plus-character-string
+```
+
+Generate a session secret with:
+
+```bash
+openssl rand -hex 32
+```
+
+`SESSION_SECRET` is recommended when `APP_PASSWORD` is set; if it is empty the
+password itself is used to sign the cookie. Changing either value invalidates
+existing sessions.
+
+### 2. Add the stack in Dockge
+
+1. Open Dockge and choose **New Stack**.
+2. Name it `opskrifter`.
+3. If Dockge offers to scan an existing directory, point it at
+   `/opt/stacks/opskrifter`; otherwise paste the contents of `compose.yaml` below.
+4. Confirm the compose path is `/opt/stacks/opskrifter/compose.yaml`.
+5. Click **Deploy**.
+
+The included compose file:
+
+```yaml
+services:
+  opskrifter:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: opskrifter:latest
+    container_name: opskrifter
+    restart: unless-stopped
+    init: true
+    ports:
+      - "3000:3000"
+    environment:
+      DATA_DIR: /app/data
+      PORT: 3000
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      APP_PASSWORD: ${APP_PASSWORD:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 20s
+```
+
+Dockge places the persisted database and images in
+`/opt/stacks/opskrifter/data/`. Back that directory up.
+
+### 3. First start
+
+Open `http://<host>:3000`. If `APP_PASSWORD` is set, you will be asked to unlock
+the vault. The cookie is HTTP-only, SameSite=Lax, and lasts 30 days. Use the lock
+button in the header to sign out.
+
+If something fails, check:
+
+```bash
+docker compose logs -f opskrifter
+curl http://127.0.0.1:3000/api/health
+```
+
+A healthy response looks like:
+
+```json
+{"status":"ok","database":"ok","aiConfigured":true,"version":"0.1.0","latencyMs":1}
+```
+
+### Updating
+
+```bash
+cd /opt/stacks/opskrifter
+git pull
+docker compose up -d --build
+```
+
+Migrations run automatically at first database access. Existing recipes and
+images stay in `./data`.
+
+## Environment variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DEEPSEEK_API_KEY` | For AI features | Server-side DeepSeek key. Never exposed to the browser. |
+| `DATA_DIR` | No | SQLite + image directory. Default `./data` locally, `/app/data` in Docker. |
+| `PORT` | No | HTTP port. Default `3000`. |
+| `APP_PASSWORD` | No | Enables the shared-password login wall when non-empty. |
+| `SESSION_SECRET` | Recommended with auth | HMAC secret for the 30-day session cookie. Falls back to `APP_PASSWORD`. |
+
+Do not commit `.env`, `.env.local`, or `data/`.
+
+## Data, backup, and restore
+
+Everything personal lives in `DATA_DIR`:
+
+```
+data/
+  recipes.db          SQLite database (WAL mode)
+  recipes.db-wal
+  recipes.db-shm
+  images/             archived WebP heroes and thumbnails
+```
+
+Stop the container before copying for the cleanest backup:
+
+```bash
+docker compose stop opskrifter
+tar -czf opskrifter-backup-$(date +%F).tar.gz data
+docker compose start opskrifter
+```
+
+Restore by stopping the stack, replacing `data/` with the backup contents, and
+starting again. Keep the `images/` directory with the database — recipes reference
+image filenames.
+
+## Tests and verification
+
+```bash
+npm run typecheck   # tsc --noEmit
+npm run lint        # ESLint flat config
+npm run test        # Vitest: units, scaling, timers, SSRF, import, AI parsing, auth
+npm run build       # production build
+npm run verify      # typecheck + unit tests + build
+```
+
+End-to-end tests run against a **standalone production server** on port `3100`
+with an isolated `.e2e-data` directory. They never touch your personal `data/`.
+
+```bash
+npx playwright install chromium   # once
+npm run test:e2e                  # builds, seeds, starts :3100, runs 5 specs x 2 viewports
+```
+
+The E2E suite covers the library/search/tags, scaling, inline step amounts, Cook
+Mode check-offs and persistence, timer start/pause/reset/remove, manual
+create/edit/delete, import-page validation, missing-key error handling, and
+horizontal-overflow/console-error checks at 1440×900 and 390×844.
+
+## Project structure
+
+```
+src/app/                 App Router pages and API route handlers
+src/components/          RecipeCard, RecipeView, RecipeInteractive, forms, modals
+src/db/                  Drizzle schema, lazy SQLite, queries, seed, migrations
+src/lib/schemas/         Zod contracts (request/AI/domain single source of truth)
+src/lib/ai/              DeepSeek client, extraction, enrichment, modification, fridge
+src/lib/import/          SSRF-safe fetch, JSON-LD, Readability, images, URL/YouTube/photo
+src/lib/                 Units, scaling, timers, step ingredients, auth, formatting
+drizzle/                 Generated SQL migrations (copied into the image)
+data/                    Runtime data, gitignored
+```
+
+## Security notes
+
+- `DEEPSEEK_API_KEY` is server-only and never sent to the browser.
+- URL imports are SSRF-guarded: http(s) only, DNS resolved and validated at
+  connection time, private/loopback/link-local addresses rejected, redirects
+  re-validated, and response size/time capped.
+- Uploaded images are magic-byte sniffed, size-limited, re-encoded with `sharp`,
+  and served through an allowlisted filename route. SVG is rejected.
+- Scraped HTML is never rendered; all recipe text is stored as structured data
+  and escaped by React.
+- The auth cookie is HTTP-only. For access outside a trusted LAN, put the
+  container behind HTTPS (Caddy, Traefik, Nginx Proxy Manager, or similar).
+
+## Known limitations
+
+- **Wake Lock and notifications require a secure context.** They work on
+  `localhost` and HTTPS, but are blocked on plain-HTTP LAN addresses. Cook Mode
+  still works; the badge reports the wake-lock state.
+- **YouTube captions are not always available.** YouTube often returns empty
+  auto-generated caption bodies. The importer then uses the description and shows
+  a warning in the preview.
+- **AI nutrition is an estimate.** It is labeled AI-estimated and can be edited.
+- **Single-user by design.** There are no accounts, sharing, or per-user data
+  isolation.
+- **SQLite is single-process.** Run one container only; do not scale replicas
+  against the same database file.

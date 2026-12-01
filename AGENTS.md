@@ -1,0 +1,275 @@
+# AGENTS.md — Opskrifter Recipe Vault
+
+Authoritative project context. Read this before changing code. Keep it current when
+architecture or conventions change.
+
+## 1. Product
+
+A self-hosted, single-user recipe vault. Every recipe — scraped from a URL, a photo,
+a YouTube video, AI-forked, or typed by hand — is normalized into the same database
+shape and rendered by the same UI components. Deployed as one container via Dockge.
+
+Non-negotiables:
+
+- One unified recipe layout and visual language. No per-source templates.
+- Scraped HTML is **never** rendered. Only structured text is stored and displayed.
+- Scaling, unit conversion, timer detection, and step/ingredient linking are
+  **deterministic** — never AI calls.
+- `src/db/schema.ts` is the only persistence shape.
+  `src/lib/schemas/recipe.ts` is the only external/AI/request shape.
+  Shared enums/constants live in `recipe.ts` and are imported by `schema.ts`.
+- `DEEPSEEK_API_KEY` stays server-side. Never prefix it with `NEXT_PUBLIC_`.
+- Personal data (`data/`, `*.db`, `.env*`) must never be committed.
+
+## 2. Stack (verified Dec 2026)
+
+| Concern | Version / choice |
+| --- | --- |
+| Framework | Next.js 16.4.6, App Router, Node runtime, Turbopack build |
+| UI | React 19.3.1, Tailwind CSS 4.3.5 (CSS-first, `@tailwindcss/postcss`) |
+| Language | TypeScript 5.9.3 (pinned; do NOT jump to TS 7 yet) |
+| DB | SQLite + better-sqlite3 13.2.0 + Drizzle ORM 0.45.4, drizzle-kit 0.31.11 |
+| Validation | Zod 4.6.7 (`z.toJSONSchema`, `safeParse`, `z.flattenError`) |
+| AI | Official `openai` 7.66.0 SDK, `baseURL: https://api.deepseek.com`, model `deepseek-flash` |
+| Assets | `sharp` → WebP hero (1600px) + thumbnail (640px) |
+| Scraping (Phase 2) | `cheerio`, `@mozilla/readability`, `jsdom` |
+| Tests | Vitest (units/engines), Playwright (E2E, Phase 5) |
+| Runtime | Node 22 LTS in Docker (local Node 26 is fine) |
+
+Next.js 16 specifics:
+
+- `params` and `searchParams` are Promises. Always `await props.params`.
+- `next lint` is removed. Use `npm run lint` (ESLint flat config).
+- `output: "standalone"`; mark `better-sqlite3`, `jsdom`, `sharp` as
+  `serverExternalPackages`.
+- Do not add `middleware.ts`; if auth is needed, use `src/proxy.ts`.
+
+## 3. Commands
+
+```bash
+npm run dev          # local dev
+npm run db:generate  # regenerate SQL migration after schema change
+npm run db:migrate   # apply migrations to DATA_DIR/recipes.db
+npm run db:seed      # idempotent seed (3 sample recipes); --force resets
+npm run typecheck    # tsc --noEmit
+npm run test         # vitest run
+npm run build        # production build (must not touch DB or AI)
+npm run verify       # typecheck + tests + build
+```
+
+## 4. Architecture map
+
+```
+src/app/                    App Router pages + API route handlers
+src/components/             Shared UI (RecipeCard, RecipeView, RecipeInteractive,
+                            ModifyRecipeButton, RecipeNotesPanel, FridgeSearch, forms)
+src/db/
+  schema.ts                 Drizzle tables — persistence SSOT
+  index.ts                  Lazy SQLite singleton (WAL, FK, migrate-once)
+  recipes.ts                All recipe read/write queries
+  seed.ts                   Idempotent sample data
+  migrate.ts                CLI migrator
+src/lib/
+  schemas/recipe.ts         Zod contracts — request/AI/domain SSOT
+  units.ts                  Unit registry, density table, conversion, fractions
+  scaling.ts                Serving scaling + display formatting
+  timers.ts                 Duration detection in instruction text
+  step-ingredients.ts       Ingredient mentions inside steps
+  recipe-form.ts            Pure form types/initializers (client-safe)
+  format.ts                 Dates, minutes, servings, class names
+  images.ts                 Local image URL helper
+  fridge.ts                 Fridge ranking validation + catalog attach (client-safe)
+  ai/                       DeepSeek client + recipe extraction, enrichment,
+                            modification, fridge ranking (server-only)
+  import/                   SSRF-safe fetch, JSON-LD, Readability, normalize,
+                            image archiving, URL/YouTube/photo importers
+drizzle/                    Generated SQL migrations (copied into Docker image)
+data/                       Runtime only, gitignored (SQLite + images)
+```
+
+Server-only boundaries: `src/db/**`, `src/lib/ai/**` + `src/lib/import/**`.
+Import them only from Server Components or route handlers.
+Client components may import `src/lib/schemas/**`, `src/lib/units.ts`,
+`src/lib/scaling.ts`, `src/lib/timers.ts`, `src/lib/step-ingredients.ts`,
+`src/lib/recipe-form.ts`, `src/lib/fridge.ts`.
+
+## 5. Data model
+
+All ids are UUID text. All timestamps are `timestamp_ms` integers. FKs cascade
+except `recipes.parent_recipe_id` (`set null`).
+
+- `recipes` — title, description, source_type (`url|photo|youtube|manual|ai_fork`),
+  source_url, source_name, video_url, image_path, image_thumb_path, servings,
+  serving_label, prep/cook/total_minutes, cuisine, meal_type, difficulty, notes,
+  rating (1–5), calories/protein_g/carbs_g/fat_g, nutrition_source (`ai|manual`),
+  parent_recipe_id, created_at, updated_at.
+- `ingredients` — recipe_id, position, group_name, amount_numeric, amount_max,
+  unit, item, prep_note, raw_text, optional.
+- `steps` — recipe_id, position, group_name, instruction, timer_seconds (hint only).
+- `tags` — recipe_id, name, category (`cuisine|meal|diet|method|other`),
+  unique `(recipe_id, name)`.
+- `recipe_variants` — parent_recipe_id, recipe_id, label, ai_prompt, created_at.
+
+Variants are **full recipe copies** linked by `parent_recipe_id`; they render through
+the same `RecipeView`. Saving a variant is one transaction.
+
+## 6. Coding conventions
+
+- Server Components by default. Add `"use client"` only for interactive islands.
+- Every API boundary parses input with a Zod schema and returns:
+  `{ error: { code, message, details? } }` with an appropriate HTTP status.
+- Schema changes require `npm run db:generate` and a committed migration.
+- Never duplicate enums or field lists. Import from `recipe.ts`.
+- Never trust AI or scraped values: parse → Zod → normalize → persist.
+- `getDb()` is lazy. Never open SQLite or read env at module top level.
+- Use `export const dynamic = "force-dynamic"` on DB-backed pages so `next build`
+  does not query the database.
+- Timestamps are set explicitly (`new Date()`) on create/update.
+- Use `node:crypto.randomUUID()` for ids.
+- UI: warm editorial system — paper `#f7f3ea`, ink `#1f2a24`,
+  forest `#1f4d3a`, terracotta `#c2603c`; serif display headings; system font
+  stack (no network font fetch, so offline Docker builds work).
+- Units are **Danish kitchen units**: g, kg, ml, dl, l, spsk, tsk, stk, fed,
+  knivspids, dåse, skive, kvist, bundt, efter smag. Temperatures are °C with a
+  space (`180 °C`); decimals use a comma (`2,4 dl`). Interface copy stays English.
+  Imported US recipes are normalized to Danish units; there is no US display mode.
+- Mobile-first, no horizontal overflow at 390px. All interactive elements ≥44px.
+
+## 7. AI conventions (DeepSeek V4.1 Flash)
+
+- Verified: model id `deepseek-flash`, 1M context, text+image input, JSON mode.
+- The model emits `reasoning_content` and bills reasoning tokens. `message.content`
+  can be empty with `finish_reason: "length"` if the budget is too small. Treat
+  that as a retryable truncation error, not as invalid JSON.
+- Extraction/normalization: `reasoning_effort: "low"`, `temperature: 0.2`,
+  `max_tokens >= 8000`. Modification/reasoning: `high`, `max_tokens >= 16000`.
+- Always send `response_format: { type: "json_object" }` **and** the explicit JSON
+  schema (`z.toJSONSchema`) in the system prompt.
+- Parse with `JSON.parse` → `safeParse`; on failure do **exactly one** repair retry
+  that includes the Zod issues. Then throw a typed error.
+- Ignore `reasoning_content`. Validate image imports with magic bytes, max 10 MB.
+- AI-only endpoints return `503 AI_NOT_CONFIGURED` when `DEEPSEEK_API_KEY` is
+  missing. URL import still works deterministically without AI.
+- Import enrichment is best-effort: only runs when tags/cuisine/meal/nutrition are
+  missing, never overwrites source-provided nutrition, and turns failures into a
+  preview warning instead of blocking the import.
+- Modification returns a proposal only. The user must confirm **Save as Variant**;
+  the server ignores any client-supplied `parentRecipeId` and links the copy to the
+  original group inside one transaction.
+- Fridge ranking validates every returned recipe id against the live catalog and
+  strips duplicates/hallucinated ids before responding.
+
+## 8. Deterministic engines
+
+- Unit registry: canonical keys (`cup`, `tbsp`, `tsp`, `fl_oz`, `oz`, `lb`, `g`,
+  `kg`, `ml`, `dl`, `l`, `qt`, `each`, `pinch`, `clove`, `can`, `slice`,
+  `sprig`, `bunch`, `to_taste`) normalize imported data; **display is always
+  Danish**: `spsk`, `tsk`, `g`, `kg`, `ml`, `dl`, `l`, `stk`, `fed`,
+  `knivspids`, `dåse`, `skive`, `kvist`, `bundt`, `efter smag`.
+- US volume/mass is converted on ingest/display: cups → dl (or g for dry staples
+  with a known density), oz/lb → g/kg, °F → °C. No US toggle in the UI.
+- Display numbers use Danish conventions: vulgar fractions for kitchen amounts
+  (`0.5 → ½`), decimal comma otherwise (`2,4 dl`), °C with a space.
+- Ingredient density table covers common staples in English and Danish (flour/mel
+  120 g/cup, sugar/sukker 200, brown sugar 220, butter/smør 227, milk/mælk 240,
+  oil/olie 224, honey/honning 340, rice/ris 185, oats/havregryn 90, cocoa/kakao 85).
+- Timers: detect `15 minutes`, `25–30 mins`, `1 hour`; ranges use the lower bound.
+- Inline step amounts are computed client-side from the current scale/unit state,
+  so they update live without a server round-trip.
+
+## 9. Deployment rules (Dockge)
+
+- `compose.yaml`: single service, `3000:3000`, volume `./data:/app/data`,
+  `DEEPSEEK_API_KEY` from env, healthcheck hitting `/api/health`.
+- `DATA_DIR=/app/data` in the container. SQLite file `/app/data/recipes.db`,
+  images `/app/data/images/`.
+- Multi-stage Dockerfile: build tools for native deps in builder only; runner is
+  `node:22-bookworm-slim`; standalone output; copy `drizzle/`; non-root user with
+  a writable `/app/data` (entrypoint fixes volume ownership then drops privileges).
+- `/api/health` checks the DB with `select 1`, reports `aiConfigured` boolean,
+  never returns secret values.
+- Wake Lock and Notifications require a secure context: works on localhost and
+  HTTPS, not plain-HTTP LAN. Show a status badge and document the limitation.
+
+## 10. Phase plan and gates
+
+1. **Foundation & DB** — scaffold, AGENTS/.gitignore, schema, migrations, seed,
+   design tokens, library/detail/manual CRUD, units/scaling/timer engines + tests.
+   Gate: fresh migration, seed renders, typecheck, tests, build.
+2. **Scraping & DeepSeek import** — fetch guard + SSRF protection, JSON-LD first,
+   Readability fallback, AI JSON client with retry, image archiving, YouTube,
+   photo OCR, editable import preview.
+3. **Unified UI, Cook Mode & Scaling** — final RecipeView, scale state, Danish
+   unit display, live inline amounts, clickable timers, wake lock, check-offs,
+   multi-timer bar. Gate: Playwright at 1440×900 and 390×844, zero overflow/console
+   errors.
+4. **AI superpowers** — Modify with AI → variants, notes/rating, fridge search,
+   auto-tags/macros with AI-estimated badge.
+5. **Docker/Dockge & E2E** — Dockerfile, entrypoint, compose, README, healthcheck,
+   Playwright suite against the production server.
+
+## 11. Security invariants
+
+- SSRF guard on every user-supplied URL: http(s) only, reject loopback/private/
+  link-local/multicast addresses, cap redirects, timeout + size limit.
+- Image uploads: magic-byte sniffing, allowlist JPEG/PNG/WebP/GIF, 10 MB cap,
+  reject SVG, re-encode with sharp.
+- Image route: allowlisted filenames, no path separators, correct content type,
+  immutable caching.
+- Escape all rendered text. No `dangerouslySetInnerHTML` anywhere.
+- Never log the API key or full AI request bodies containing secrets.
+
+## 12. Current status
+
+Phase 1 complete. Phase 2 complete. Phase 3 complete. Phase 4 complete.
+Phase 5 complete (gate passed 2026-12-01):
+
+- **Phase 4:** Modify with AI returns a proposal only; saving creates a full linked
+  variant (same image, `ai_fork`, `recipe_variants`) in one transaction and the
+  detail page switches between Original and variants. Notes/rating use
+  `PATCH /api/recipes/[id]/meta`; `/fridge` sends the saved catalog to DeepSeek and
+  validates returned ids before rendering matched/missing chips; imports are
+  enriched with tags, cuisine, meal, times, and AI macros when missing (source
+  nutrition wins). Live checks covered dairy-free/spicier variant saves, notes,
+  fridge ranking, and photo-enrichment.
+- **Packaging:** multi-stage `Dockerfile` on `node:22-bookworm-slim` with
+  `output: "standalone"`, native build tools only in the builder, migrations and
+  `public/` copied into the runner, non-root `nextjs` user, and an entrypoint that
+  fixes bind-mount ownership before dropping privileges. `compose.yaml` is a single
+  `opskrifter` service on `3000:3000` with `./data:/app/data`, env passthrough, and
+  a Node `HEALTHCHECK` against `/api/health`. `README.md` covers local dev, env,
+  Docker, Dockge deployment, backups, auth, HTTPS/Wake Lock, YouTube fallback, and
+  tests. `.dockerignore` keeps source, migrations, and public assets while excluding
+  personal data, env files, tests, and artifacts.
+- **Optional auth:** `APP_PASSWORD` enables a login wall through `src/proxy.ts`.
+  `src/lib/auth.ts` issues a 30-day HMAC-SHA256 cookie signed with
+  `SESSION_SECRET || APP_PASSWORD`; `/login`, `/api/auth/login`, `/api/auth/logout`,
+  `/api/health`, and static assets stay public. API calls without a session return
+  `401 UNAUTHORIZED`; pages redirect to `/login?next=...`. `/login` is
+  `force-dynamic` so runtime auth config is respected.
+- **E2E:** Playwright runs the standalone production build on port 3100 with a
+  disposable `.e2e-data` database and 3 seed recipes, at 1440×900 and 390×844.
+  5 specs × 2 projects pass **10/10**, covering library/search/tags, scaling and
+  inline amounts, Cook Mode check-offs and persistence, timer controls, manual
+  create/edit/delete, import validation, missing-key errors, overflow, and console
+  errors.
+- **Gate:** 74 Vitest tests in 12 files; `npm run typecheck`, `npm run lint`,
+  `npm run test`, `npm run build`, and `npm run test:e2e` pass. Auth smoke against
+  the standalone server verified public health, login redirect, `401` API,
+  wrong-password rejection, successful cookie login, and authenticated library.
+- **Caveat:** Docker itself is not installed on the development machine, so
+  `Dockerfile`/`compose.yaml` have not been built locally. Validate with
+  `docker compose up -d --build` on the Dockge host.
+- Project files remain uncommitted; `data/`, `.e2e-data/`, and `.env.local` are
+  ignored.
+
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
