@@ -1,3 +1,10 @@
+import {
+  intlLocale,
+  t,
+  type Locale,
+  type TranslationKey,
+} from "@/lib/i18n";
+
 export function cn(
   ...values: Array<string | false | null | undefined>
 ): string {
@@ -5,40 +12,48 @@ export function cn(
 }
 
 /** "1 hr 15 min", "45 min", "2 hr" — or null for no duration. */
-export function formatMinutes(minutes: number | null | undefined): string | null {
+export function formatMinutes(
+  minutes: number | null | undefined,
+  locale: Locale = "en",
+): string | null {
   if (minutes === null || minutes === undefined || minutes < 0) return null;
   const total = Math.round(minutes);
   const hours = Math.floor(total / 60);
   const rest = total % 60;
-  if (hours > 0 && rest > 0) return `${hours} hr ${rest} min`;
-  if (hours > 0) return `${hours} hr`;
+  const hourUnit = locale === "da" ? "t" : "hr";
+  if (hours > 0 && rest > 0) return `${hours} ${hourUnit} ${rest} min`;
+  if (hours > 0) return `${hours} ${hourUnit}`;
   return `${rest} min`;
 }
 
-export function formatDateTime(value: Date | number | null | undefined): string {
+export function formatDateTime(
+  value: Date | number | null | undefined,
+  locale: Locale = "en",
+): string {
   if (!value) return "";
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("en", {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
     day: "numeric",
     month: "short",
     year: "numeric",
   }).format(date);
 }
 
-export function sourceTypeLabel(sourceType: string): string {
-  switch (sourceType) {
-    case "url":
-      return "Web import";
-    case "photo":
-      return "Photo import";
-    case "youtube":
-      return "YouTube";
-    case "ai_fork":
-      return "AI variant";
-    default:
-      return "My recipe";
-  }
+const SOURCE_TYPE_KEYS: Record<string, TranslationKey> = {
+  url: "source.url",
+  photo: "source.photo",
+  pdf: "source.pdf",
+  youtube: "source.youtube",
+  ai_fork: "source.ai_fork",
+  manual: "source.manual",
+};
+
+export function sourceTypeLabel(
+  sourceType: string,
+  locale: Locale = "en",
+): string {
+  return t(locale, SOURCE_TYPE_KEYS[sourceType] ?? "source.manual");
 }
 
 export function truncate(value: string, max = 160): string {

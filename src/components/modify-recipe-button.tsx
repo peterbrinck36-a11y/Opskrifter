@@ -17,6 +17,8 @@ import {
   inputClass,
   labelClass,
 } from "@/components/ui/styles";
+import { useI18n } from "@/components/i18n-provider";
+import type { TranslationKey } from "@/lib/i18n";
 import type { RecipeDraft } from "@/lib/schemas/recipe";
 import { cn } from "@/lib/format";
 
@@ -30,11 +32,11 @@ interface Proposal {
   changes: string[];
 }
 
-const EXAMPLES = [
-  "Make this dairy-free",
-  "Adapt it for an air fryer",
-  "Use common pantry ingredients",
-  "Make it spicier",
+const EXAMPLES: TranslationKey[] = [
+  "modify.exampleOne",
+  "modify.exampleTwo",
+  "modify.exampleThree",
+  "modify.exampleFour",
 ];
 
 function errorMessage(body: unknown, fallback: string): string {
@@ -50,6 +52,7 @@ export function ModifyRecipeButton({
   recipeTitle,
 }: ModifyRecipeButtonProps) {
   const router = useRouter();
+  const { t, tCount } = useI18n();
   const [open, setOpen] = useState(false);
   const [request, setRequest] = useState("");
   const [loading, setLoading] = useState(false);
@@ -87,7 +90,7 @@ export function ModifyRecipeButton({
     event.preventDefault();
     const trimmed = request.trim();
     if (trimmed.length < 3) {
-      setError("Describe the change you want.");
+      setError(t("modify.errorDescribe"));
       return;
     }
     setLoading(true);
@@ -101,16 +104,14 @@ export function ModifyRecipeButton({
       });
       const body = await response.json().catch(() => null);
       if (!response.ok) {
-        throw new Error(errorMessage(body, "DeepSeek could not modify this recipe."));
+        throw new Error(errorMessage(body, t("modify.errorFallback")));
       }
       const result = body as Proposal;
       setProposal(result);
       setLabel(trimmed.slice(0, 60));
     } catch (caught) {
       setError(
-        caught instanceof Error
-          ? caught.message
-          : "DeepSeek could not modify this recipe.",
+        caught instanceof Error ? caught.message : t("modify.errorFallback"),
       );
     } finally {
       setLoading(false);
@@ -120,7 +121,7 @@ export function ModifyRecipeButton({
   const saveVariant = async () => {
     if (!proposal) return;
     if (!label.trim()) {
-      setError("Give the variant a name.");
+      setError(t("modify.errorLabel"));
       return;
     }
     setSaving(true);
@@ -137,17 +138,15 @@ export function ModifyRecipeButton({
       });
       const body = await response.json().catch(() => null);
       if (!response.ok) {
-        throw new Error(errorMessage(body, "The variant could not be saved."));
+        throw new Error(errorMessage(body, t("modify.errorSave")));
       }
       const id = (body as { id?: string }).id;
-      if (!id) throw new Error("The variant could not be saved.");
+      if (!id) throw new Error(t("modify.errorSave"));
       setOpen(false);
       router.push(`/recipes/${id}`);
       router.refresh();
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "The variant could not be saved.",
-      );
+      setError(caught instanceof Error ? caught.message : t("modify.errorSave"));
     } finally {
       setSaving(false);
     }
@@ -162,12 +161,12 @@ export function ModifyRecipeButton({
         data-testid="modify-with-ai"
       >
         <Sparkles className="size-4" aria-hidden="true" />
-        Modify with AI
+        {t("modify.button")}
       </button>
 
       {open ? (
         <div
-          className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/45 p-0 backdrop-blur-sm sm:items-center sm:p-6"
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/45 p-0 backdrop-blur-sm dark:bg-black/60 sm:items-center sm:p-6"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setOpen(false);
@@ -183,16 +182,16 @@ export function ModifyRecipeButton({
             <div className="flex items-start justify-between gap-4 border-b border-line-soft px-5 py-4 sm:px-6">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-terracotta">
-                  AI kitchen assistant
+                  {t("modify.eyebrow")}
                 </p>
                 <h2 id="modify-title" className="mt-1 font-display text-2xl text-ink">
-                  Modify “{recipeTitle}”
+                  {t("modify.title", { title: recipeTitle })}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                aria-label="Close"
+                aria-label={t("modify.close")}
                 className="grid size-11 shrink-0 place-items-center rounded-full text-ink-soft transition-colors hover:bg-paper-deep hover:text-ink"
               >
                 <X className="size-5" aria-hidden="true" />
@@ -203,7 +202,7 @@ export function ModifyRecipeButton({
               {!proposal ? (
                 <form onSubmit={askAi}>
                   <label htmlFor="ai-change-request" className={labelClass}>
-                    What should change?
+                    {t("modify.requestLabel")}
                   </label>
                   <textarea
                     ref={textareaRef}
@@ -215,25 +214,27 @@ export function ModifyRecipeButton({
                     }}
                     rows={3}
                     maxLength={1000}
-                    placeholder="Make this dairy-free, adapt it for an air fryer, substitute buttermilk…"
+                    placeholder={t("modify.requestPlaceholder")}
                     className={cn(inputClass, "min-h-24 resize-y py-3")}
                     data-testid="ai-change-request"
                   />
                   <div className="mt-3 flex flex-wrap gap-1.5">
-                    {EXAMPLES.map((example) => (
-                      <button
-                        key={example}
-                        type="button"
-                        onClick={() => setRequest(example)}
-                        className={cn(chipClass, chipIdleClass)}
-                      >
-                        {example}
-                      </button>
-                    ))}
+                    {EXAMPLES.map((exampleKey) => {
+                      const example = t(exampleKey);
+                      return (
+                        <button
+                          key={exampleKey}
+                          type="button"
+                          onClick={() => setRequest(example)}
+                          className={cn(chipClass, chipIdleClass)}
+                        >
+                          {example}
+                        </button>
+                      );
+                    })}
                   </div>
                   <p className="mt-3 text-xs leading-relaxed text-ink-faint">
-                    DeepSeek returns a complete edited recipe. Nothing is saved until you
-                    review the changes and name the variant.
+                    {t("modify.hint")}
                   </p>
                   <div className="mt-5 flex flex-wrap items-center gap-3">
                     <button
@@ -246,10 +247,10 @@ export function ModifyRecipeButton({
                       ) : (
                         <Sparkles className="size-4" aria-hidden="true" />
                       )}
-                      {loading ? "Thinking…" : "Ask DeepSeek"}
+                      {loading ? t("modify.thinking") : t("modify.ask")}
                     </button>
                     <span className="text-xs text-ink-faint">
-                      Takes up to a minute.
+                      {t("modify.slow")}
                     </span>
                   </div>
                 </form>
@@ -257,7 +258,7 @@ export function ModifyRecipeButton({
                 <div data-testid="ai-proposal">
                   <div className="flex items-center gap-2 text-forest">
                     <CheckCircle2 className="size-5" aria-hidden="true" />
-                    <p className="font-semibold">Proposed changes</p>
+                    <p className="font-semibold">{t("modify.changes")}</p>
                   </div>
                   <ul className="mt-3 space-y-2">
                     {proposal.changes.map((change, index) => (
@@ -276,8 +277,12 @@ export function ModifyRecipeButton({
                       {proposal.draft.title}
                     </p>
                     <p className="mt-1 text-xs text-ink-faint">
-                      {proposal.draft.ingredients.length} ingredients ·{" "}
-                      {proposal.draft.steps.length} steps ·{" "}
+                      {tCount(
+                        "form.ingredientCount",
+                        proposal.draft.ingredients.length,
+                      )}{" "}
+                      ·{" "}
+                      {tCount("form.stepCount", proposal.draft.steps.length)} ·{" "}
                       {proposal.draft.servings} {proposal.draft.servingLabel}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-1.5">
@@ -293,7 +298,7 @@ export function ModifyRecipeButton({
                   </div>
 
                   <label htmlFor="variant-label" className={cn(labelClass, "mt-4")}>
-                    Variant name
+                    {t("modify.variantName")}
                   </label>
                   <input
                     id="variant-label"
@@ -317,7 +322,7 @@ export function ModifyRecipeButton({
                       ) : (
                         <UtensilsCrossed className="size-4" aria-hidden="true" />
                       )}
-                      {saving ? "Saving…" : "Save as Variant"}
+                      {saving ? t("modify.saving") : t("modify.saveVariant")}
                     </button>
                     <button
                       type="button"
@@ -327,7 +332,7 @@ export function ModifyRecipeButton({
                       }}
                       className={buttonStyles("ghost")}
                     >
-                      Edit request
+                      {t("modify.editRequest")}
                     </button>
                   </div>
                 </div>

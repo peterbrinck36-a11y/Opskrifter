@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/styles";
 import type { RecipeDetail } from "@/db/recipes";
 import { cn, formatDateTime, formatMinutes, sourceTypeLabel } from "@/lib/format";
+import { getTranslator } from "@/lib/i18n-server";
 import { imageUrl } from "@/lib/images";
 import { formatServings } from "@/lib/scaling";
 
@@ -36,17 +37,18 @@ function formatMacro(value: number | null): string | null {
   return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(1))).replace(".", ",");
 }
 
-export function RecipeView({ recipe }: RecipeViewProps) {
+export async function RecipeView({ recipe }: RecipeViewProps) {
+  const { locale, t } = await getTranslator();
   const image = imageUrl(recipe.imagePath ?? recipe.imageThumbPath);
-  const totalTime = formatMinutes(recipe.totalMinutes);
-  const prepTime = formatMinutes(recipe.prepMinutes);
-  const cookTime = formatMinutes(recipe.cookMinutes);
+  const totalTime = formatMinutes(recipe.totalMinutes, locale);
+  const prepTime = formatMinutes(recipe.prepMinutes, locale);
+  const cookTime = formatMinutes(recipe.cookMinutes, locale);
 
   const macros = [
-    { label: "Calories", value: formatMacro(recipe.calories), unit: "kcal" },
-    { label: "Protein", value: formatMacro(recipe.proteinG), unit: "g" },
-    { label: "Carbs", value: formatMacro(recipe.carbsG), unit: "g" },
-    { label: "Fat", value: formatMacro(recipe.fatG), unit: "g" },
+    { label: t("recipe.calories"), value: formatMacro(recipe.calories), unit: "kcal" },
+    { label: t("recipe.protein"), value: formatMacro(recipe.proteinG), unit: "g" },
+    { label: t("recipe.carbs"), value: formatMacro(recipe.carbsG), unit: "g" },
+    { label: t("recipe.fat"), value: formatMacro(recipe.fatG), unit: "g" },
   ].filter((macro) => macro.value !== null);
 
   return (
@@ -56,14 +58,14 @@ export function RecipeView({ recipe }: RecipeViewProps) {
         className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-ink-soft transition-colors hover:text-ink"
       >
         <ArrowLeft className="size-4" aria-hidden="true" />
-        All recipes
+        {t("recipe.allRecipes")}
       </Link>
 
       <div className="mt-4 grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-start lg:gap-10">
         <div className="animate-rise">
           <div className="flex flex-wrap items-center gap-2">
             <span className={eyebrowClass}>
-              {sourceTypeLabel(recipe.sourceType)}
+              {sourceTypeLabel(recipe.sourceType, locale)}
             </span>
             {recipe.cuisine ? (
               <>
@@ -100,19 +102,19 @@ export function RecipeView({ recipe }: RecipeViewProps) {
             {prepTime ? (
               <span className="inline-flex min-h-9 items-center gap-2 rounded-full border border-line-soft bg-paper-raised px-3 py-1.5">
                 <Clock className="size-3.5 text-forest" aria-hidden="true" />
-                Prep {prepTime}
+                {t("recipe.prep", { time: prepTime })}
               </span>
             ) : null}
             {cookTime ? (
               <span className="inline-flex min-h-9 items-center gap-2 rounded-full border border-line-soft bg-paper-raised px-3 py-1.5">
                 <Flame className="size-3.5 text-terracotta" aria-hidden="true" />
-                Cook {cookTime}
+                {t("recipe.cook", { time: cookTime })}
               </span>
             ) : null}
             {totalTime ? (
               <span className="inline-flex min-h-9 items-center gap-2 rounded-full border border-line-soft bg-paper-raised px-3 py-1.5">
                 <Timer className="size-3.5 text-forest" aria-hidden="true" />
-                Total {totalTime}
+                {t("recipe.total", { time: totalTime })}
               </span>
             ) : null}
             <span className="inline-flex min-h-9 items-center gap-2 rounded-full border border-line-soft bg-paper-raised px-3 py-1.5">
@@ -122,7 +124,7 @@ export function RecipeView({ recipe }: RecipeViewProps) {
             {recipe.rating ? (
               <span
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line-soft bg-paper-raised px-3 py-1.5"
-                aria-label={`Rated ${recipe.rating} out of 5`}
+                aria-label={t("card.rated", { rating: recipe.rating })}
               >
                 <span className="text-terracotta" aria-hidden="true">
                   <Star className="size-3.5" fill="currentColor" />
@@ -151,7 +153,7 @@ export function RecipeView({ recipe }: RecipeViewProps) {
               href={`/recipes/${recipe.id}/edit`}
               className={buttonStyles("primary")}
             >
-              Edit recipe
+              {t("recipe.edit")}
             </Link>
             <ModifyRecipeButton recipeId={recipe.id} recipeTitle={recipe.title} />
             <DeleteRecipeButton
@@ -159,7 +161,7 @@ export function RecipeView({ recipe }: RecipeViewProps) {
               recipeTitle={recipe.title}
             />
             <span className="ml-1 text-xs text-ink-faint">
-              Saved {formatDateTime(recipe.createdAt)}
+              {t("recipe.saved", { date: formatDateTime(recipe.createdAt, locale) })}
             </span>
           </div>
 
@@ -169,7 +171,7 @@ export function RecipeView({ recipe }: RecipeViewProps) {
               data-testid="variant-switcher"
             >
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-forest">
-                Version
+                {t("recipe.version")}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {recipe.parent ? (
@@ -177,7 +179,7 @@ export function RecipeView({ recipe }: RecipeViewProps) {
                     href={`/recipes/${recipe.parent.id}`}
                     className={cn(chipClass, chipIdleClass, "bg-paper-raised")}
                   >
-                    Original
+                    {t("recipe.original")}
                   </Link>
                 ) : (
                   <span
@@ -187,7 +189,7 @@ export function RecipeView({ recipe }: RecipeViewProps) {
                     )}
                     aria-current="page"
                   >
-                    Original
+                    {t("recipe.original")}
                   </span>
                 )}
                 {recipe.variants.map((variant) =>
@@ -216,7 +218,7 @@ export function RecipeView({ recipe }: RecipeViewProps) {
 
         <div className="relative aspect-[16/10] overflow-hidden rounded-3xl border border-line-soft bg-paper-deep shadow-card sm:aspect-[16/9] lg:mt-1 lg:aspect-[4/3]">
           <RecipeArtwork src={image} alt={recipe.title} loading="eager" />
-          <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-ink/35 to-transparent" />
+          <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-ink/35 to-transparent dark:from-black/60" />
           {recipe.sourceUrl ? (
             <a
               href={recipe.sourceUrl}
@@ -225,7 +227,7 @@ export function RecipeView({ recipe }: RecipeViewProps) {
               className="absolute bottom-4 left-4 inline-flex min-h-9 items-center gap-1.5 rounded-full bg-paper-raised/95 px-3 py-1.5 text-xs font-semibold text-ink shadow-sm backdrop-blur transition-colors hover:bg-paper-raised"
             >
               <ArrowUpRight className="size-3.5" aria-hidden="true" />
-              View original
+              {t("recipe.viewOriginal")}
             </a>
           ) : null}
         </div>
@@ -242,15 +244,17 @@ export function RecipeView({ recipe }: RecipeViewProps) {
             >
               <div className="flex items-center justify-between gap-2">
                 <h2 id="nutrition-heading" className="font-display text-xl text-ink">
-                  Nutrition
+                  {t("recipe.nutrition")}
                 </h2>
                 <span className="inline-flex items-center gap-1 rounded-full bg-terracotta-soft px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-terracotta-deep">
                   <Sparkles className="size-3" aria-hidden="true" />
-                  {recipe.nutritionSource === "ai" ? "AI-estimated" : "Manual"}
+                  {recipe.nutritionSource === "ai"
+                    ? t("recipe.aiEstimated")
+                    : t("recipe.manual")}
                 </span>
               </div>
               <p className="mt-1 text-[11px] text-ink-faint">
-                Per serving{recipe.servingLabel !== "servings" ? "" : ""}
+                {t("recipe.perServing")}
               </p>
               <dl className="mt-3 grid grid-cols-2 gap-2">
                 {macros.map((macro) => (
@@ -281,7 +285,9 @@ export function RecipeView({ recipe }: RecipeViewProps) {
 
           {recipe.sourceName || recipe.videoUrl ? (
             <section className={cn(panelClass, "mt-4 p-5")}>
-              <h2 className="font-display text-xl text-ink">Source</h2>
+              <h2 className="font-display text-xl text-ink">
+                {t("recipe.source")}
+              </h2>
               <div className="mt-2 space-y-1.5 text-sm text-ink-soft">
                 {recipe.sourceName ? <p>{recipe.sourceName}</p> : null}
                 {recipe.videoUrl ? (
@@ -291,7 +297,7 @@ export function RecipeView({ recipe }: RecipeViewProps) {
                     rel="noreferrer noopener"
                     className="inline-flex items-center gap-1 font-semibold text-forest hover:underline"
                   >
-                    Watch the video
+                    {t("recipe.watchVideo")}
                     <ArrowUpRight className="size-3.5" aria-hidden="true" />
                   </a>
                 ) : null}

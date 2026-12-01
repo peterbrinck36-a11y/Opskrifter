@@ -488,7 +488,7 @@ function splitStepText(text: string): string[] {
 }
 
 export interface NormalizeDraftOptions {
-  sourceType?: "url" | "photo" | "youtube" | "manual" | "ai_fork";
+  sourceType?: "url" | "photo" | "pdf" | "youtube" | "manual" | "ai_fork";
   sourceUrl?: string | null;
   sourceName?: string | null;
   videoUrl?: string | null;

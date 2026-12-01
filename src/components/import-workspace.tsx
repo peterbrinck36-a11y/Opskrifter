@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Camera,
   CheckCircle2,
+  FileText,
   ImagePlus,
   Link2,
   Loader2,
@@ -22,13 +23,15 @@ import {
   labelClass,
   panelClass,
 } from "@/components/ui/styles";
+import { useI18n } from "@/components/i18n-provider";
 import { cn } from "@/lib/format";
+import type { TranslationKey } from "@/lib/i18n";
 import { imageUrl } from "@/lib/images";
 import { draftToFormInitial } from "@/lib/recipe-form";
 import type { RecipeDraft } from "@/lib/schemas/recipe";
 import type { ImportMeta } from "@/lib/import/url";
 
-type ImportMode = "url" | "youtube" | "photo";
+type ImportMode = "url" | "youtube" | "photo" | "pdf";
 
 interface ImportResponse {
   draft: RecipeDraft;
@@ -38,37 +41,45 @@ interface ImportResponse {
 
 const TABS: Array<{
   id: ImportMode;
-  label: string;
+  labelKey: TranslationKey;
   icon: typeof Link2;
-  hint: string;
+  hintKey: TranslationKey;
 }> = [
   {
     id: "url",
-    label: "Recipe link",
+    labelKey: "import.tabUrl",
     icon: Link2,
-    hint: "A food blog or recipe site",
+    hintKey: "import.tabUrlHint",
   },
   {
     id: "youtube",
-    label: "YouTube",
+    labelKey: "import.tabYoutube",
     icon: Video,
-    hint: "Captions or description",
+    hintKey: "import.tabYoutubeHint",
   },
   {
     id: "photo",
-    label: "Photo / cookbook",
+    labelKey: "import.tabPhoto",
     icon: Camera,
-    hint: "A page, card, or screenshot",
+    hintKey: "import.tabPhotoHint",
+  },
+  {
+    id: "pdf",
+    labelKey: "import.tabPdf",
+    icon: FileText,
+    hintKey: "import.tabPdfHint",
   },
 ];
 
-const METHOD_LABELS: Record<ImportMeta["method"], string> = {
-  "json-ld": "Schema.org recipe data",
-  "json-ld+ai": "Schema.org data, tidied by DeepSeek",
-  "readability+ai": "Readability + DeepSeek",
-  "youtube-captions": "YouTube captions + DeepSeek",
-  "youtube-description": "YouTube description + DeepSeek",
-  "photo-ocr": "Photo OCR + DeepSeek",
+const METHOD_KEYS: Record<ImportMeta["method"], TranslationKey> = {
+  "json-ld": "import.methodJsonLd",
+  "json-ld+ai": "import.methodJsonLdAi",
+  "readability+ai": "import.methodReadabilityAi",
+  "youtube-captions": "import.methodYoutubeCaptions",
+  "youtube-description": "import.methodYoutubeDescription",
+  "photo-ocr": "import.methodPhotoOcr",
+  "pdf-text": "import.methodPdfText",
+  "pdf-ocr": "import.methodPdfOcr",
 };
 
 function detailsToIssues(details: unknown): string[] {
@@ -108,10 +119,12 @@ function detailsToIssues(details: unknown): string[] {
 }
 
 export function ImportWorkspace() {
+  const { t } = useI18n();
   const [mode, setMode] = useState<ImportMode>("url");
   const [url, setUrl] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [pdf, setPdf] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [issues, setIssues] = useState<string[]>([]);
@@ -146,6 +159,10 @@ export function ImportWorkspace() {
     }
   }
 
+  function choosePdf(file: File | null) {
+    setPdf(file);
+  }
+
   function switchMode(next: ImportMode) {
     setMode(next);
     setError(null);
@@ -158,6 +175,7 @@ export function ImportWorkspace() {
     setIssues([]);
     setUrl("");
     choosePhoto(null);
+    choosePdf(null);
   }
 
   async function handleImport(event: React.FormEvent<HTMLFormElement>) {
@@ -165,20 +183,28 @@ export function ImportWorkspace() {
     setError(null);
     setIssues([]);
 
-    if (mode !== "photo" && !url.trim()) {
+    if (mode !== "photo" && mode !== "pdf" && !url.trim()) {
       setError(
         mode === "youtube"
-          ? "Paste a YouTube video link first."
-          : "Paste a recipe link first.",
+          ? t("import.errorMissingYoutube")
+          : t("import.errorMissingUrl"),
       );
       return;
     }
     if (mode === "photo" && !photo) {
-      setError("Choose a photo of the recipe first.");
+      setError(t("import.errorMissingPhoto"));
       return;
     }
-    if (photo && photo.size > 10 * 1024 * 1024) {
-      setError("The photo is larger than 10 MB. Try a smaller image.");
+    if (mode === "photo" && photo && photo.size > 10 * 1024 * 1024) {
+      setError(t("import.errorPhotoSize"));
+      return;
+    }
+    if (mode === "pdf" && !pdf) {
+      setError(t("import.errorMissingPdf"));
+      return;
+    }
+    if (mode === "pdf" && pdf && pdf.size > 20 * 1024 * 1024) {
+      setError(t("import.errorPdfSize"));
       return;
     }
 
@@ -196,11 +222,20 @@ export function ImportWorkspace() {
                 return data;
               })(),
             })
-          : await fetch(`/api/import/${mode}`, {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ url: url.trim() }),
-            });
+          : mode === "pdf"
+            ? await fetch("/api/import/pdf", {
+                method: "POST",
+                body: (() => {
+                  const data = new FormData();
+                  if (pdf) data.append("file", pdf);
+                  return data;
+                })(),
+              })
+            : await fetch(`/api/import/${mode}`, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ url: url.trim() }),
+              });
 
       const body = (await response.json().catch(() => null)) as
         | (ImportResponse & {
@@ -209,24 +244,19 @@ export function ImportWorkspace() {
         | null;
 
       if (!response.ok) {
-        setError(
-          body?.error?.message ??
-            "That recipe could not be imported. Please try again.",
-        );
+        setError(body?.error?.message ?? t("import.errorFallback"));
         setIssues(detailsToIssues(body?.error?.details));
         return;
       }
       if (!body?.draft || !body.meta) {
-        setError("The importer returned an unexpected response.");
+        setError(t("import.errorUnexpected"));
         return;
       }
 
       setResult(body);
       setResultKey((key) => key + 1);
     } catch {
-      setError(
-        "Could not reach the importer. Check the connection and try again.",
-      );
+      setError(t("import.errorNetwork"));
     } finally {
       setLoading(false);
     }
@@ -241,14 +271,12 @@ export function ImportWorkspace() {
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className={eyebrowClass}>Import ready</p>
+            <p className={eyebrowClass}>{t("import.readyEyebrow")}</p>
             <h1 className="mt-2 text-4xl leading-tight text-ink sm:text-5xl">
-              Review and save
+              {t("import.readyTitle")}
             </h1>
             <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">
-              This is already in your standard recipe shape. Adjust anything that
-              looks off — the saved recipe will use the same layout as the rest of
-              your vault.
+              {t("import.readyBody")}
             </p>
           </div>
           <button
@@ -257,7 +285,7 @@ export function ImportWorkspace() {
             className={buttonStyles("secondary")}
           >
             <RotateCcw className="size-4" aria-hidden="true" />
-            Import another
+            {t("import.importAnother")}
           </button>
         </div>
 
@@ -283,13 +311,13 @@ export function ImportWorkspace() {
             <div className="min-w-0 flex-1">
               <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-forest">
                 <CheckCircle2 className="size-4" aria-hidden="true" />
-                {METHOD_LABELS[result.meta.method]}
+                {t(METHOD_KEYS[result.meta.method])}
               </p>
               <p className="mt-2 text-sm leading-relaxed text-ink-soft">
                 {result.meta.sourceName
-                  ? `Source: ${result.meta.sourceName}. `
+                  ? t("import.sourcePrefix", { name: result.meta.sourceName })
                   : ""}
-                Ingredients and steps were normalized to Danish kitchen units.
+                {t("import.normalized")}
               </p>
               {result.finalUrl ? (
                 <a
@@ -337,17 +365,15 @@ export function ImportWorkspace() {
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 pb-12 pt-10 sm:px-6 sm:pt-14 lg:px-8">
-      <p className={eyebrowClass}>Bring one in</p>
+      <p className={eyebrowClass}>{t("import.eyebrow")}</p>
       <h1 className="mt-3 text-4xl leading-[1.05] text-ink sm:text-5xl">
-        Import a recipe
+        {t("import.title")}
       </h1>
       <p className="mt-4 max-w-xl text-base leading-relaxed text-ink-soft">
-        Paste a link, drop in a YouTube video, or photograph a cookbook page. We
-        pull out the ingredients and steps, convert everything to Danish kitchen
-        units, and show you an editable preview before anything is saved.
+        {t("import.intro")}
       </p>
 
-      <div className="mt-8 grid gap-3 sm:grid-cols-3" role="tablist" aria-label="Import source">
+      <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" role="tablist" aria-label={t("import.tablistLabel")}>
         {TABS.map((tab) => {
           const Icon = tab.icon;
           const active = tab.id === mode;
@@ -369,14 +395,16 @@ export function ImportWorkspace() {
             >
               <Icon className="size-5 shrink-0" aria-hidden="true" />
               <span>
-                <span className="block text-sm font-semibold">{tab.label}</span>
+                <span className="block text-sm font-semibold">
+                  {t(tab.labelKey)}
+                </span>
                 <span
                   className={cn(
                     "block text-xs",
                     active ? "text-paper/75" : "text-ink-faint",
                   )}
                 >
-                  {tab.hint}
+                  {t(tab.hintKey)}
                 </span>
               </span>
             </button>
@@ -387,7 +415,7 @@ export function ImportWorkspace() {
       <form
         id="import-panel"
         role="tabpanel"
-        aria-label={activeTab.label}
+        aria-label={t(activeTab.labelKey)}
         onSubmit={handleImport}
         className={cn(panelClass, "mt-5 p-5 sm:p-6")}
         noValidate
@@ -395,7 +423,7 @@ export function ImportWorkspace() {
         {mode === "photo" ? (
           <div>
             <label htmlFor="import-photo" className={labelClass}>
-              Cookbook page, recipe card, or screenshot
+              {t("import.photoLabel")}
             </label>
             <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center">
               <label
@@ -406,7 +434,7 @@ export function ImportWorkspace() {
                 )}
               >
                 <Camera className="size-4" aria-hidden="true" />
-                Choose a photo
+                {t("import.choosePhoto")}
               </label>
               <input
                 id="import-photo"
@@ -421,22 +449,57 @@ export function ImportWorkspace() {
               <p className={cn(hintClass, "min-w-0 break-all sm:mt-0")}>
                 {photo
                   ? `${photo.name} · ${(photo.size / 1024 / 1024).toFixed(1)} MB`
-                  : "JPEG, PNG, WebP, GIF, or AVIF · up to 10 MB"}
+                  : t("import.photoFormats")}
               </p>
             </div>
             {photoPreview ? (
               // eslint-disable-next-line @next/next/no-img-element -- local object URL preview
               <img
                 src={photoPreview}
-                alt="Selected recipe photo preview"
+                alt={t("import.photoPreviewAlt")}
                 className="mt-4 max-h-72 w-full rounded-xl border border-line object-contain"
               />
             ) : null}
           </div>
+        ) : mode === "pdf" ? (
+          <div>
+            <label htmlFor="import-pdf" className={labelClass}>
+              {t("import.pdfLabel")}
+            </label>
+            <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <label
+                htmlFor="import-pdf"
+                className={cn(
+                  buttonStyles("secondary", "md"),
+                  "cursor-pointer justify-center",
+                )}
+              >
+                <FileText className="size-4" aria-hidden="true" />
+                {t("import.choosePdf")}
+              </label>
+              <input
+                id="import-pdf"
+                type="file"
+                accept="application/pdf,.pdf"
+                className="sr-only"
+                onChange={(event) =>
+                  choosePdf(event.target.files?.[0] ?? null)
+                }
+                data-testid="import-pdf-input"
+              />
+              <p className={cn(hintClass, "min-w-0 break-all sm:mt-0")}>
+                {pdf
+                  ? `${pdf.name} · ${(pdf.size / 1024 / 1024).toFixed(1)} MB`
+                  : t("import.pdfFormats")}
+              </p>
+            </div>
+          </div>
         ) : (
           <div>
             <label htmlFor="import-url" className={labelClass}>
-              {mode === "youtube" ? "YouTube video link" : "Recipe link"}
+              {mode === "youtube"
+                ? t("import.youtubeLinkLabel")
+                : t("import.recipeLinkLabel")}
             </label>
             <div className="mt-2 flex flex-col gap-2 sm:flex-row">
               <input
@@ -466,37 +529,43 @@ export function ImportWorkspace() {
                 )}
                 {loading
                   ? mode === "youtube"
-                    ? "Reading video…"
-                    : "Reading recipe…"
+                    ? t("import.readingVideo")
+                    : t("import.readingRecipe")
                   : mode === "youtube"
-                    ? "Import video"
-                    : "Import recipe"}
+                    ? t("import.importVideo")
+                    : t("import.importRecipe")}
               </button>
             </div>
             <p className={cn(hintClass, "mt-2")}>
               {mode === "youtube"
-                ? "We try captions first, then fall back to the video description. DeepSeek turns it into structured steps."
-                : "We check the page's schema.org recipe data first, then fall back to readability + DeepSeek."}
+                ? t("import.youtubeHint")
+                : t("import.urlHint")}
             </p>
           </div>
         )}
 
-        {mode === "photo" ? (
+        {mode === "photo" || mode === "pdf" ? (
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <button
               type="submit"
               className={buttonStyles("primary", "lg")}
-              disabled={loading || !photo}
+              disabled={loading || (mode === "photo" ? !photo : !pdf)}
             >
               {loading ? (
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
               ) : (
                 <ArrowRight className="size-4" aria-hidden="true" />
               )}
-              {loading ? "Reading photo…" : "Extract recipe"}
+              {loading
+                ? mode === "photo"
+                  ? t("import.readingPhoto")
+                  : t("import.readingPdf")
+                : t("import.extract")}
             </button>
             <p className={hintClass}>
-              Use a straight, well-lit photo for the best result.
+              {mode === "photo"
+                ? t("import.photoHint")
+                : t("import.pdfHint")}
             </p>
           </div>
         ) : null}
@@ -509,10 +578,12 @@ export function ImportWorkspace() {
           >
             <Loader2 className="size-4 animate-spin text-forest" aria-hidden="true" />
             {mode === "photo"
-              ? "DeepSeek is reading the page. This can take up to a minute…"
-              : mode === "youtube"
-                ? "Fetching the video and reading captions. This can take up to a minute…"
-                : "Fetching and structuring the recipe. This can take up to a minute…"}
+              ? t("import.loadingPhoto")
+              : mode === "pdf"
+                ? t("import.loadingPdf")
+                : mode === "youtube"
+                  ? t("import.loadingYoutube")
+                  : t("import.loadingUrl")}
           </p>
         ) : null}
 
@@ -538,18 +609,18 @@ export function ImportWorkspace() {
         {[
           {
             icon: Link2,
-            title: "Always editable",
-            body: "Nothing is saved until you review the extracted recipe.",
+            title: t("import.featureEditableTitle"),
+            body: t("import.featureEditableBody"),
           },
           {
             icon: ImagePlus,
-            title: "Local images",
-            body: "Hero images are archived on your server, so links can't break them.",
+            title: t("import.featureImagesTitle"),
+            body: t("import.featureImagesBody"),
           },
           {
             icon: CheckCircle2,
-            title: "One layout",
-            body: "Imported recipes use the exact same page as hand-written ones.",
+            title: t("import.featureLayoutTitle"),
+            body: t("import.featureLayoutBody"),
           },
         ].map((item) => {
           const Icon = item.icon;

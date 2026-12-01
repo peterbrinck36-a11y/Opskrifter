@@ -68,12 +68,16 @@ export function formatTimerClock(totalSeconds: number): string {
     : `${pad(minutes)}:${pad(seconds)}`;
 }
 
-/** Format a duration in words, e.g. 5400 → "1 hr 30 min". */
-export function formatDuration(seconds: number): string {
+/** Format a duration in words, e.g. 5400 → "1 hr 30 min" (or "1 t 30 min"). */
+export function formatDuration(
+  seconds: number,
+  locale: "en" | "da" = "en",
+): string {
   const safe = Math.max(0, Math.round(seconds));
   const hours = Math.floor(safe / 3600);
   const minutes = Math.round((safe % 3600) / 60);
-  if (hours > 0 && minutes > 0) return `${hours} hr ${minutes} min`;
-  if (hours > 0) return `${hours} hr`;
+  const hourUnit = locale === "da" ? "t" : "hr";
+  if (hours > 0 && minutes > 0) return `${hours} ${hourUnit} ${minutes} min`;
+  if (hours > 0) return `${hours} ${hourUnit}`;
   return `${Math.max(1, minutes)} min`;
 }

@@ -26,13 +26,15 @@ Non-negotiables:
 | Concern | Version / choice |
 | --- | --- |
 | Framework | Next.js 16.4.6, App Router, Node runtime, Turbopack build |
-| UI | React 19.3.1, Tailwind CSS 4.3.5 (CSS-first, `@tailwindcss/postcss`) |
+| UI | React 19.3.1, Tailwind CSS 4.3.5 (CSS-first, `@tailwindcss/postcss`), class-based dark mode |
 | Language | TypeScript 5.9.3 (pinned; do NOT jump to TS 7 yet) |
+| Interface | Typed JSON dictionaries in `src/lib/i18n.ts`; English + Danish |
+| Theme | `.dark` class on `<html>`; cookie + localStorage, system default |
 | DB | SQLite + better-sqlite3 13.2.0 + Drizzle ORM 0.45.4, drizzle-kit 0.31.11 |
 | Validation | Zod 4.6.7 (`z.toJSONSchema`, `safeParse`, `z.flattenError`) |
 | AI | Official `openai` 7.66.0 SDK, `baseURL: https://api.deepseek.com`, model `deepseek-flash` |
 | Assets | `sharp` → WebP hero (1600px) + thumbnail (640px) |
-| Scraping (Phase 2) | `cheerio`, `@mozilla/readability`, `jsdom` |
+| Scraping & PDF | `cheerio`, `@mozilla/readability`, `jsdom`, `mupdf` |
 | Tests | Vitest (units/engines), Playwright (E2E, Phase 5) |
 | Runtime | Node 22 LTS in Docker (local Node 26 is fine) |
 
@@ -63,6 +65,7 @@ npm run verify       # typecheck + tests + build
 src/app/                    App Router pages + API route handlers
 src/components/             Shared UI (RecipeCard, RecipeView, RecipeInteractive,
                             ModifyRecipeButton, RecipeNotesPanel, FridgeSearch, forms)
+                            + I18nProvider, ThemeToggle, LocaleToggle, SiteHeader/Footer
 src/db/
   schema.ts                 Drizzle tables — persistence SSOT
   index.ts                  Lazy SQLite singleton (WAL, FK, migrate-once)
@@ -77,12 +80,15 @@ src/lib/
   step-ingredients.ts       Ingredient mentions inside steps
   recipe-form.ts            Pure form types/initializers (client-safe)
   format.ts                 Dates, minutes, servings, class names
+  i18n.ts                   UI dictionary, `t`/`tCount`, locale + cookie constants
+  i18n-server.ts            Server locale/translator helpers (`next/headers`)
+  theme.ts                  Theme type, cookie/localStorage keys, pre-paint script
   images.ts                 Local image URL helper
   fridge.ts                 Fridge ranking validation + catalog attach (client-safe)
   ai/                       DeepSeek client + recipe extraction, enrichment,
                             modification, fridge ranking (server-only)
   import/                   SSRF-safe fetch, JSON-LD, Readability, normalize,
-                            image archiving, URL/YouTube/photo importers
+                            image archiving, URL/YouTube/photo/PDF importers
 drizzle/                    Generated SQL migrations (copied into Docker image)
 data/                       Runtime only, gitignored (SQLite + images)
 ```
@@ -91,14 +97,16 @@ Server-only boundaries: `src/db/**`, `src/lib/ai/**` + `src/lib/import/**`.
 Import them only from Server Components or route handlers.
 Client components may import `src/lib/schemas/**`, `src/lib/units.ts`,
 `src/lib/scaling.ts`, `src/lib/timers.ts`, `src/lib/step-ingredients.ts`,
-`src/lib/recipe-form.ts`, `src/lib/fridge.ts`.
+`src/lib/recipe-form.ts`, `src/lib/fridge.ts`, `src/lib/i18n.ts`,
+`src/lib/theme.ts` and `src/lib/format.ts`. Never import `i18n-server.ts` from a
+client component.
 
 ## 5. Data model
 
 All ids are UUID text. All timestamps are `timestamp_ms` integers. FKs cascade
 except `recipes.parent_recipe_id` (`set null`).
 
-- `recipes` — title, description, source_type (`url|photo|youtube|manual|ai_fork`),
+- `recipes` — title, description, source_type (`url|photo|pdf|youtube|manual|ai_fork`),
   source_url, source_name, video_url, image_path, image_thumb_path, servings,
   serving_label, prep/cook/total_minutes, cuisine, meal_type, difficulty, notes,
   rating (1–5), calories/protein_g/carbs_g/fat_g, nutrition_source (`ai|manual`),
@@ -131,9 +139,21 @@ the same `RecipeView`. Saving a variant is one transaction.
   stack (no network font fetch, so offline Docker builds work).
 - Units are **Danish kitchen units**: g, kg, ml, dl, l, spsk, tsk, stk, fed,
   knivspids, dåse, skive, kvist, bundt, efter smag. Temperatures are °C with a
-  space (`180 °C`); decimals use a comma (`2,4 dl`). Interface copy stays English.
-  Imported US recipes are normalized to Danish units; there is no US display mode.
+  space (`180 °C`); decimals use a comma (`2,4 dl`). Interface copy is localized
+  (English/Danish); units, quantities and recipe content are not. Imported US
+  recipes are normalized to Danish units; there is no US display mode.
 - Mobile-first, no horizontal overflow at 390px. All interactive elements ≥44px.
+- **One dictionary.** Every static UI string lives in `src/lib/i18n.ts`. Never
+  add per-component string ternaries or duplicate an English sentence. Server
+  components use `getTranslator()`/`getLocale()` from `src/lib/i18n-server.ts`;
+  client components use `useI18n()`. Recipe titles, descriptions, ingredients,
+  steps, tags, notes and AI output are stored content and are never translated.
+- **Theme tokens.** `src/app/globals.css` defines light tokens in `@theme` and
+  dark overrides under `.dark`. Use token utilities (`bg-paper`, `text-ink`,
+  `border-line`, `bg-forest`, `text-terracotta`…) instead of hard-coded colors
+  so every surface, form, modal and Cook Mode stays intentional in both themes.
+  The root layout reads the theme cookie; a tiny `next/script` bootstrap honours
+  localStorage/system preference before paint.
 
 ## 7. AI conventions (DeepSeek V4.1 Flash)
 
@@ -198,7 +218,7 @@ the same `RecipeView`. Saving a variant is one transaction.
    Gate: fresh migration, seed renders, typecheck, tests, build.
 2. **Scraping & DeepSeek import** — fetch guard + SSRF protection, JSON-LD first,
    Readability fallback, AI JSON client with retry, image archiving, YouTube,
-   photo OCR, editable import preview.
+   photo OCR, PDF text/scan import, editable import preview.
 3. **Unified UI, Cook Mode & Scaling** — final RecipeView, scale state, Danish
    unit display, live inline amounts, clickable timers, wake lock, check-offs,
    multi-timer bar. Gate: Playwright at 1440×900 and 390×844, zero overflow/console
@@ -249,14 +269,35 @@ Phase 5 complete (gate passed 2026-12-01):
   `force-dynamic` so runtime auth config is respected.
 - **E2E:** Playwright runs the standalone production build on port 3100 with a
   disposable `.e2e-data` database and 3 seed recipes, at 1440×900 and 390×844.
-  5 specs × 2 projects pass **10/10**, covering library/search/tags, scaling and
+  8 tests × 2 projects pass **16/16**, covering library/search/tags, scaling and
   inline amounts, Cook Mode check-offs and persistence, timer controls, manual
-  create/edit/delete, import validation, missing-key errors, overflow, and console
-  errors.
+  create/edit/delete, import validation, missing-key errors, theme persistence
+  (including system-dark first paint), English/Danish switching, recipe content
+  staying untranslated, overflow, and console errors.
 - **Gate:** 74 Vitest tests in 12 files; `npm run typecheck`, `npm run lint`,
   `npm run test`, `npm run build`, and `npm run test:e2e` pass. Auth smoke against
   the standalone server verified public health, login redirect, `401` API,
   wrong-password rejection, successful cookie login, and authenticated library.
+- **PDF import (post-Phase 5):** `/api/import/pdf` accepts a 20 MB PDF,
+  validates `%PDF-`, extracts up to 40 pages / 120k characters with MuPDF.js, and
+  uses DeepSeek text extraction when meaningful text exists. Scanned/image-only
+  PDFs render up to 6 pages at 150 DPI, re-encode with sharp, and go to DeepSeek
+  vision. It is a first-class import tab and saves through the same editable
+  preview. `pdf-text` and `pdf-ocr` methods; `sourceType: "pdf"`. Typecheck, lint,
+  74 Vitest tests, production build, and 16/16 Playwright E2E pass. Live AI
+  extraction could not be re-verified because the configured DeepSeek key now
+  returns 401; both PDF paths reached the AI call before that rejection.
+- **Theme & language (post-Phase 5):** class-based dark mode with a warm charcoal/
+  forest palette overrides every design token; the root layout reads
+  `opskrifter_theme` so server HTML already has `.dark`, and a pre-paint script
+  reconciles localStorage/`prefers-color-scheme`. A 44px Sun/Moon toggle writes
+  the cookie + localStorage. `src/lib/i18n.ts` holds typed English/Danish
+  dictionaries and `t`/`tCount`; `I18nProvider` + `useI18n` cover client islands,
+  `getTranslator()` covers server components, the header has a 44px EN/DA toggle,
+  and `<html lang>` follows `opskrifter_lang`. All chrome, forms, Cook Mode,
+  import, fridge, notes, AI dialog, login, error and 404 copy is localized;
+  recipe content and AI output stay exactly as stored. Unit formatting stays
+  Danish in both languages.
 - **Caveat:** Docker itself is not installed on the development machine, so
   `Dockerfile`/`compose.yaml` have not been built locally. Validate with
   `docker compose up -d --build` on the Dockge host.

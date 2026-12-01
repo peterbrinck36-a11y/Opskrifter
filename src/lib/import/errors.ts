@@ -8,6 +8,7 @@ export type ImportErrorCode =
   | "AI_NOT_CONFIGURED"
   | "AI_ERROR"
   | "INVALID_IMAGE"
+  | "INVALID_PDF"
   | "YOUTUBE_UNAVAILABLE"
   | "SAVE_FAILED";
 
@@ -21,6 +22,7 @@ const STATUS: Record<ImportErrorCode, number> = {
   AI_NOT_CONFIGURED: 503,
   AI_ERROR: 502,
   INVALID_IMAGE: 400,
+  INVALID_PDF: 400,
   YOUTUBE_UNAVAILABLE: 422,
   SAVE_FAILED: 500,
 };

@@ -19,7 +19,9 @@ export type ImportMethod =
   | "readability+ai"
   | "youtube-captions"
   | "youtube-description"
-  | "photo-ocr";
+  | "photo-ocr"
+  | "pdf-text"
+  | "pdf-ocr";
 
 export interface ImportMeta {
   method: ImportMethod;

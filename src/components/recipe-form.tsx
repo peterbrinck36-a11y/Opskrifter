@@ -15,7 +15,9 @@ import {
   panelClass,
   selectClass,
 } from "@/components/ui/styles";
-import { cn } from "@/lib/format";
+import { useI18n } from "@/components/i18n-provider";
+import { cn, sourceTypeLabel } from "@/lib/format";
+import type { TranslationKey } from "@/lib/i18n";
 import {
   DIFFICULTIES,
   SOURCE_TYPES,
@@ -54,12 +56,18 @@ const UNIT_SUGGESTIONS = [
   "efter smag",
 ];
 
-const TAG_CATEGORY_LABELS: Record<TagCategory, string> = {
-  cuisine: "Cuisine",
-  meal: "Meal",
-  diet: "Diet",
-  method: "Method",
-  other: "Other",
+const TAG_CATEGORY_KEYS: Record<TagCategory, TranslationKey> = {
+  cuisine: "form.tagCuisine",
+  meal: "form.tagMeal",
+  diet: "form.tagDiet",
+  method: "form.tagMethod",
+  other: "form.tagOther",
+};
+
+const DIFFICULTY_KEYS: Record<Difficulty, TranslationKey> = {
+  easy: "form.difficultyEasy",
+  medium: "form.difficultyMedium",
+  hard: "form.difficultyHard",
 };
 
 function toNumberOrNull(value: string): number | null {
@@ -95,6 +103,7 @@ export function RecipeForm({
   importMeta?: { imagePath?: string | null; imageThumbPath?: string | null };
 }) {
   const router = useRouter();
+  const { locale, t, tCount } = useI18n();
   const [values, setValues] = useState({
     title: initial.title,
     description: initial.description,
@@ -193,14 +202,14 @@ export function RecipeForm({
       .filter((step) => step.instruction.length > 0);
 
     const localIssues: string[] = [];
-    if (!values.title.trim()) localIssues.push("Give the recipe a title.");
+    if (!values.title.trim()) localIssues.push(t("form.issueTitle"));
     if (cleanedIngredients.length === 0)
-      localIssues.push("Add at least one ingredient with a name.");
+      localIssues.push(t("form.issueIngredients"));
     if (cleanedSteps.length === 0)
-      localIssues.push("Add at least one step.");
+      localIssues.push(t("form.issueSteps"));
     const servings = toNumberOrNull(values.servings);
     if (servings === null || servings <= 0)
-      localIssues.push("Servings must be greater than zero.");
+      localIssues.push(t("form.issueServings"));
 
     for (const ingredient of cleanedIngredients) {
       if (
@@ -209,7 +218,7 @@ export function RecipeForm({
         ingredient.amountMax < ingredient.amountNumeric
       ) {
         localIssues.push(
-          `The maximum amount for “${ingredient.item}” is lower than its minimum.`,
+          t("form.issueAmountRange", { item: ingredient.item }),
         );
       }
     }
@@ -219,17 +228,17 @@ export function RecipeForm({
         try {
           const parsed = new URL(url.trim());
           if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-            localIssues.push("Links must start with http:// or https://.");
+            localIssues.push(t("form.issueHttp"));
           }
         } catch {
-          localIssues.push("Links must be valid http(s) URLs.");
+          localIssues.push(t("form.issueUrl"));
         }
       }
     }
 
     if (localIssues.length > 0) {
       setIssues(localIssues);
-      setError("Please fix the highlighted items before saving.");
+      setError(t("form.errorTitle"));
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
@@ -308,8 +317,7 @@ export function RecipeForm({
         const formIssues = body?.error?.details?.formErrors ?? [];
         setIssues([...new Set([...formIssues, ...fieldIssues])].slice(0, 8));
         setError(
-          body?.error?.message ??
-            "The recipe could not be saved. Please try again.",
+          body?.error?.message ?? t("form.errorSaveFallback"),
         );
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
@@ -317,15 +325,13 @@ export function RecipeForm({
 
       const id = body?.id ?? initial.id;
       if (!id) {
-        setError("The recipe saved, but the server did not return an id.");
+        setError(t("form.errorNoId"));
         return;
       }
       router.push(`/recipes/${id}`);
       router.refresh();
     } catch {
-      setError(
-        "Could not reach the server. Check your connection and try again.",
-      );
+      setError(t("form.errorNetwork"));
     } finally {
       setSaving(false);
     }
@@ -345,22 +351,20 @@ export function RecipeForm({
         <div>
           <p className={eyebrowClass}>
             {mode === "edit"
-              ? "Edit recipe"
+              ? t("form.eyebrowEdit")
               : mode === "import"
-                ? "Import preview"
-                : "New recipe"}
+                ? t("form.eyebrowImport")
+                : t("form.eyebrowNew")}
           </p>
           <h1 className="mt-2 text-4xl leading-tight text-ink sm:text-5xl">
             {mode === "edit"
-              ? "Refine the details"
+              ? t("form.titleEdit")
               : mode === "import"
-                ? "Check what we found"
-                : "Write it down"}
+                ? t("form.titleImport")
+                : t("form.titleNew")}
           </h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">
-            {mode === "import"
-              ? "Fix anything that looks off, fill in the gaps, then save it to your vault. Ingredients are already normalized to Danish kitchen units."
-              : "Everything here renders in the same clean recipe layout. Amounts stay structured, so scaling and unit conversion work automatically."}
+            {mode === "import" ? t("form.introImport") : t("form.introNew")}
           </p>
         </div>
         <div className="flex gap-2">
@@ -374,7 +378,7 @@ export function RecipeForm({
             }
             className={buttonStyles("secondary")}
           >
-            Cancel
+            {t("form.cancel")}
           </Link>
           <button
             type="submit"
@@ -383,10 +387,10 @@ export function RecipeForm({
           >
             <Save className="size-4" aria-hidden="true" />
             {saving
-              ? "Saving…"
+              ? t("form.saving")
               : mode === "import"
-                ? "Save imported recipe"
-                : "Save recipe"}
+                ? t("form.saveImported")
+                : t("form.save")}
           </button>
         </div>
       </div>
@@ -408,18 +412,18 @@ export function RecipeForm({
       ) : null}
 
       <section className={`${panelClass} mt-6 p-5 sm:p-6`}>
-        <h2 className="font-display text-2xl text-ink">The basics</h2>
+        <h2 className="font-display text-2xl text-ink">{t("form.basics")}</h2>
         <div className="mt-4 space-y-4">
           <div>
             <label htmlFor="title" className={labelClass}>
-              Title <span className="text-terracotta">*</span>
+              {t("form.titleLabel")} <span className="text-terracotta">*</span>
             </label>
             <input
               id="title"
               value={values.title}
               onChange={(event) => setField("title", event.target.value)}
               className={inputClass}
-              placeholder="e.g. Creamy Tuscan chicken"
+              placeholder={t("form.titlePlaceholder")}
               maxLength={200}
               required
               autoFocus={mode !== "import"}
@@ -428,14 +432,14 @@ export function RecipeForm({
 
           <div>
             <label htmlFor="description" className={labelClass}>
-              Short description
+              {t("form.descriptionLabel")}
             </label>
             <textarea
               id="description"
               value={values.description}
               onChange={(event) => setField("description", event.target.value)}
               className={cn(inputClass, "min-h-20 py-2.5")}
-              placeholder="What makes this one worth cooking?"
+              placeholder={t("form.descriptionPlaceholder")}
               maxLength={2000}
               rows={2}
             />
@@ -444,33 +448,33 @@ export function RecipeForm({
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
               <label htmlFor="cuisine" className={labelClass}>
-                Cuisine
+                {t("form.cuisine")}
               </label>
               <input
                 id="cuisine"
                 value={values.cuisine}
                 onChange={(event) => setField("cuisine", event.target.value)}
                 className={inputClass}
-                placeholder="Italian"
+                placeholder={t("form.cuisinePlaceholder")}
                 maxLength={80}
               />
             </div>
             <div>
               <label htmlFor="meal-type" className={labelClass}>
-                Meal type
+                {t("form.mealType")}
               </label>
               <input
                 id="meal-type"
                 value={values.mealType}
                 onChange={(event) => setField("mealType", event.target.value)}
                 className={inputClass}
-                placeholder="Dinner"
+                placeholder={t("form.mealTypePlaceholder")}
                 maxLength={80}
               />
             </div>
             <div>
               <label htmlFor="difficulty" className={labelClass}>
-                Difficulty
+                {t("form.difficulty")}
               </label>
               <select
                 id="difficulty"
@@ -480,10 +484,10 @@ export function RecipeForm({
                 }
                 className={selectClass}
               >
-                <option value="">Not set</option>
+                <option value="">{t("form.notSet")}</option>
                 {DIFFICULTIES.map((difficulty) => (
                   <option key={difficulty} value={difficulty}>
-                    {difficulty[0].toUpperCase() + difficulty.slice(1)}
+                    {t(DIFFICULTY_KEYS[difficulty])}
                   </option>
                 ))}
               </select>
@@ -493,7 +497,7 @@ export function RecipeForm({
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <div>
               <label htmlFor="servings" className={labelClass}>
-                Servings
+                {t("form.servings")}
               </label>
               <input
                 id="servings"
@@ -508,7 +512,7 @@ export function RecipeForm({
             </div>
             <div>
               <label htmlFor="serving-label" className={labelClass}>
-                Unit
+                {t("form.servingLabel")}
               </label>
               <input
                 id="serving-label"
@@ -517,13 +521,13 @@ export function RecipeForm({
                   setField("servingLabel", event.target.value)
                 }
                 className={inputClass}
-                placeholder="servings"
+                placeholder={t("form.servingPlaceholder")}
                 maxLength={40}
               />
             </div>
             <div>
               <label htmlFor="prep-minutes" className={labelClass}>
-                Prep (min)
+                {t("form.prepMinutes")}
               </label>
               <input
                 id="prep-minutes"
@@ -541,7 +545,7 @@ export function RecipeForm({
             </div>
             <div>
               <label htmlFor="cook-minutes" className={labelClass}>
-                Cook (min)
+                {t("form.cookMinutes")}
               </label>
               <input
                 id="cook-minutes"
@@ -559,7 +563,7 @@ export function RecipeForm({
             </div>
           </div>
           <p className={hintClass}>
-            Leave total time blank and it will be calculated from prep + cook.
+            {t("form.totalHint")}
           </p>
         </div>
       </section>
@@ -567,15 +571,15 @@ export function RecipeForm({
       <section className={`${panelClass} mt-5 p-5 sm:p-6`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-2xl text-ink">Ingredients</h2>
+            <h2 className="font-display text-2xl text-ink">
+              {t("form.ingredients")}
+            </h2>
             <p className={hintClass}>
-              Amounts are stored as numbers so ½×, 2×, and metric conversion stay
-              exact.
+              {t("form.ingredientsHint")}
             </p>
           </div>
           <span className="text-xs font-medium text-ink-faint">
-            {ingredients.length}{" "}
-            {ingredients.length === 1 ? "ingredient" : "ingredients"}
+            {tCount("form.ingredientCount", ingredients.length)}
           </span>
         </div>
 
@@ -593,7 +597,7 @@ export function RecipeForm({
             >
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
-                  Ingredient {index + 1}
+                  {t("form.ingredientN", { n: index + 1 })}
                 </span>
                 <button
                   type="button"
@@ -606,7 +610,7 @@ export function RecipeForm({
                   }
                   disabled={ingredients.length === 1}
                   className="grid size-8 place-items-center rounded-full text-ink-faint transition-colors hover:bg-terracotta-soft hover:text-terracotta-deep disabled:opacity-30"
-                  aria-label={`Remove ingredient ${index + 1}`}
+                  aria-label={t("form.removeIngredient", { n: index + 1 })}
                 >
                   <Trash2 className="size-4" aria-hidden="true" />
                 </button>
@@ -618,7 +622,7 @@ export function RecipeForm({
                     htmlFor={`ing-${index}-amount`}
                     className={labelClass}
                   >
-                    Amount
+                    {t("form.amount")}
                   </label>
                   <input
                     id={`ing-${index}-amount`}
@@ -636,7 +640,7 @@ export function RecipeForm({
                 </div>
                 <div>
                   <label htmlFor={`ing-${index}-max`} className={labelClass}>
-                    Up to
+                    {t("form.amountMax")}
                   </label>
                   <input
                     id={`ing-${index}-max`}
@@ -654,7 +658,7 @@ export function RecipeForm({
                 </div>
                 <div>
                   <label htmlFor={`ing-${index}-unit`} className={labelClass}>
-                    Unit
+                    {t("form.unit")}
                   </label>
                   <input
                     id={`ing-${index}-unit`}
@@ -671,7 +675,8 @@ export function RecipeForm({
                 </div>
                 <div className="col-span-2 sm:col-span-1">
                   <label htmlFor={`ing-${index}-item`} className={labelClass}>
-                    Ingredient <span className="text-terracotta">*</span>
+                    {t("form.ingredientItem")}{" "}
+                    <span className="text-terracotta">*</span>
                   </label>
                   <input
                     id={`ing-${index}-item`}
@@ -680,7 +685,7 @@ export function RecipeForm({
                       updateIngredient(index, { item: event.target.value })
                     }
                     className={inputClass}
-                    placeholder="chicken thighs"
+                    placeholder={t("form.itemPlaceholder")}
                     maxLength={200}
                   />
                 </div>
@@ -689,7 +694,7 @@ export function RecipeForm({
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor={`ing-${index}-prep`} className={labelClass}>
-                    Prep note
+                    {t("form.prepNote")}
                   </label>
                   <input
                     id={`ing-${index}-prep`}
@@ -698,13 +703,13 @@ export function RecipeForm({
                       updateIngredient(index, { prepNote: event.target.value })
                     }
                     className={inputClass}
-                    placeholder="finely chopped"
+                    placeholder={t("form.prepNotePlaceholder")}
                     maxLength={200}
                   />
                 </div>
                 <div>
                   <label htmlFor={`ing-${index}-group`} className={labelClass}>
-                    Group
+                    {t("form.group")}
                   </label>
                   <input
                     id={`ing-${index}-group`}
@@ -713,7 +718,7 @@ export function RecipeForm({
                       updateIngredient(index, { groupName: event.target.value })
                     }
                     className={inputClass}
-                    placeholder="For the sauce"
+                    placeholder={t("form.groupPlaceholder")}
                     maxLength={80}
                   />
                 </div>
@@ -728,7 +733,7 @@ export function RecipeForm({
                   }
                   className="size-4 rounded border-line text-forest accent-forest"
                 />
-                Optional ingredient
+                {t("form.optionalIngredient")}
               </label>
             </div>
           ))}
@@ -742,21 +747,22 @@ export function RecipeForm({
           className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-line text-sm font-semibold text-forest transition-colors hover:border-forest/50 hover:bg-forest-soft/40"
         >
           <Plus className="size-4" aria-hidden="true" />
-          Add ingredient
+          {t("form.addIngredient")}
         </button>
       </section>
 
       <section className={`${panelClass} mt-5 p-5 sm:p-6`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-2xl text-ink">Method</h2>
+            <h2 className="font-display text-2xl text-ink">
+              {t("form.method")}
+            </h2>
             <p className={hintClass}>
-              Write naturally — timers like “simmer for 15 minutes” are detected
-              automatically.
+              {t("form.methodHint")}
             </p>
           </div>
           <span className="text-xs font-medium text-ink-faint">
-            {steps.length} {steps.length === 1 ? "step" : "steps"}
+            {tCount("form.stepCount", steps.length)}
           </span>
         </div>
 
@@ -783,14 +789,14 @@ export function RecipeForm({
                     }
                     disabled={steps.length === 1}
                     className="grid size-8 place-items-center rounded-full text-ink-faint transition-colors hover:bg-terracotta-soft hover:text-terracotta-deep disabled:opacity-30"
-                    aria-label={`Remove step ${index + 1}`}
+                    aria-label={t("form.removeStep", { n: index + 1 })}
                   >
                     <Trash2 className="size-4" aria-hidden="true" />
                   </button>
                 </div>
 
                 <label htmlFor={`step-${index}-instruction`} className="sr-only">
-                  Step {index + 1}
+                  {t("form.stepN", { n: index + 1 })}
                 </label>
                 <textarea
                   id={`step-${index}-instruction`}
@@ -799,7 +805,7 @@ export function RecipeForm({
                     updateStep(index, { instruction: event.target.value })
                   }
                   className={cn(inputClass, "min-h-24 py-2.5")}
-                  placeholder="Sear the chicken until golden, about 6–7 minutes…"
+                  placeholder={t("form.stepPlaceholder")}
                   maxLength={5000}
                   rows={3}
                 />
@@ -811,16 +817,16 @@ export function RecipeForm({
                       updateStep(index, { groupName: event.target.value })
                     }
                     className={cn(inputClass, "max-w-56 text-xs")}
-                    placeholder="Optional group (e.g. Sauce)"
+                    placeholder={t("form.stepGroupPlaceholder")}
                     maxLength={80}
-                    aria-label={`Step ${index + 1} group`}
+                    aria-label={t("form.stepGroupLabel", { n: index + 1 })}
                   />
                   {detected.length > 0 ? (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-forest-soft px-2.5 py-1 text-[11px] font-semibold text-forest">
                       <Timer className="size-3.5" aria-hidden="true" />
-                      {detected.length} timer
-                      {detected.length === 1 ? "" : "s"} detected:{" "}
-                      {formatDuration(detected[0].seconds)}
+                      {tCount("form.timerCount", detected.length, {
+                        duration: formatDuration(detected[0].seconds, locale),
+                      })}
                     </span>
                   ) : null}
                 </div>
@@ -835,14 +841,14 @@ export function RecipeForm({
           className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-line text-sm font-semibold text-forest transition-colors hover:border-forest/50 hover:bg-forest-soft/40"
         >
           <Plus className="size-4" aria-hidden="true" />
-          Add step
+          {t("form.addStep")}
         </button>
       </section>
 
       <section className={`${panelClass} mt-5 p-5 sm:p-6`}>
-        <h2 className="font-display text-2xl text-ink">Tags</h2>
+        <h2 className="font-display text-2xl text-ink">{t("form.tags")}</h2>
         <p className={hintClass}>
-          Tags power the library filters. Categories are for organisation only.
+          {t("form.tagsHint")}
         </p>
 
         {tags.length > 0 ? (
@@ -857,7 +863,7 @@ export function RecipeForm({
               >
                 {tag.name}
                 <span className="text-[10px] uppercase tracking-wide text-ink-faint">
-                  {TAG_CATEGORY_LABELS[tag.category]}
+                  {t(TAG_CATEGORY_KEYS[tag.category])}
                 </span>
                 <button
                   type="button"
@@ -867,7 +873,7 @@ export function RecipeForm({
                     )
                   }
                   className="grid size-5 place-items-center rounded-full text-ink-faint hover:bg-paper-deep hover:text-ink"
-                  aria-label={`Remove tag ${tag.name}`}
+                  aria-label={t("form.removeTag", { name: tag.name })}
                 >
                   <X className="size-3" aria-hidden="true" />
                 </button>
@@ -879,7 +885,7 @@ export function RecipeForm({
         <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_auto]">
           <div>
             <label htmlFor="tag-name" className="sr-only">
-              Tag name
+              {t("form.tagNameLabel")}
             </label>
             <input
               id="tag-name"
@@ -892,13 +898,13 @@ export function RecipeForm({
                 }
               }}
               className={inputClass}
-              placeholder="e.g. Vegetarian"
+              placeholder={t("form.tagPlaceholder")}
               maxLength={40}
             />
           </div>
           <div>
             <label htmlFor="tag-category" className="sr-only">
-              Tag category
+              {t("form.tagCategoryLabel")}
             </label>
             <select
               id="tag-category"
@@ -910,7 +916,7 @@ export function RecipeForm({
             >
               {TAG_CATEGORIES.map((category) => (
                 <option key={category} value={category}>
-                  {TAG_CATEGORY_LABELS[category]}
+                  {t(TAG_CATEGORY_KEYS[category])}
                 </option>
               ))}
             </select>
@@ -922,25 +928,25 @@ export function RecipeForm({
             className={buttonStyles("secondary")}
           >
             <Plus className="size-4" aria-hidden="true" />
-            Add tag
+            {t("form.addTag")}
           </button>
         </div>
       </section>
 
       <section className={`${panelClass} mt-5 p-5 sm:p-6`}>
-        <h2 className="font-display text-2xl text-ink">Kitchen notes</h2>
+        <h2 className="font-display text-2xl text-ink">{t("form.notes")}</h2>
         <p className={hintClass}>
-          Tweaks, substitutions, or what to remember next time.
+          {t("form.notesHint")}
         </p>
         <label htmlFor="notes" className="sr-only">
-          Kitchen notes
+          {t("form.notes")}
         </label>
         <textarea
           id="notes"
           value={values.notes}
           onChange={(event) => setField("notes", event.target.value)}
           className={cn(inputClass, "mt-3 min-h-28 py-2.5")}
-          placeholder="Next time: a little more lemon at the end."
+          placeholder={t("form.notesPlaceholder")}
           maxLength={10000}
           rows={4}
         />
@@ -948,9 +954,9 @@ export function RecipeForm({
 
       <details className={`${panelClass} mt-5 p-5 sm:p-6`}>
         <summary className="cursor-pointer font-display text-2xl text-ink marker:text-terracotta">
-          Source, rating & nutrition
+          {t("form.sourceSection")}
           <span className="ml-2 font-sans text-xs font-normal text-ink-faint">
-            optional
+            {t("form.optional")}
           </span>
         </summary>
 
@@ -958,7 +964,7 @@ export function RecipeForm({
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="source-type" className={labelClass}>
-                Source type
+                {t("form.sourceType")}
               </label>
               <select
                 id="source-type"
@@ -970,21 +976,21 @@ export function RecipeForm({
               >
                 {SOURCE_TYPES.map((sourceType) => (
                   <option key={sourceType} value={sourceType}>
-                    {sourceType}
+                    {sourceTypeLabel(sourceType, locale)}
                   </option>
                 ))}
               </select>
             </div>
             <div>
               <label htmlFor="source-name" className={labelClass}>
-                Source name
+                {t("form.sourceName")}
               </label>
               <input
                 id="source-name"
                 value={values.sourceName}
                 onChange={(event) => setField("sourceName", event.target.value)}
                 className={inputClass}
-                placeholder="e.g. Smitten Kitchen"
+                placeholder={t("form.sourceNamePlaceholder")}
                 maxLength={200}
               />
             </div>
@@ -993,7 +999,7 @@ export function RecipeForm({
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="source-url" className={labelClass}>
-                Source URL
+                {t("form.sourceUrl")}
               </label>
               <input
                 id="source-url"
@@ -1007,7 +1013,7 @@ export function RecipeForm({
             </div>
             <div>
               <label htmlFor="video-url" className={labelClass}>
-                Video URL
+                {t("form.videoUrl")}
               </label>
               <input
                 id="video-url"
@@ -1024,7 +1030,7 @@ export function RecipeForm({
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
               <label htmlFor="total-minutes" className={labelClass}>
-                Total time (min)
+                {t("form.totalMinutes")}
               </label>
               <input
                 id="total-minutes"
@@ -1042,7 +1048,7 @@ export function RecipeForm({
             </div>
             <div>
               <label htmlFor="rating" className={labelClass}>
-                Your rating
+                {t("form.rating")}
               </label>
               <select
                 id="rating"
@@ -1050,7 +1056,7 @@ export function RecipeForm({
                 onChange={(event) => setField("rating", event.target.value)}
                 className={selectClass}
               >
-                <option value="">Not rated</option>
+                <option value="">{t("form.notRated")}</option>
                 {[1, 2, 3, 4, 5].map((rating) => (
                   <option key={rating} value={rating}>
                     {"★".repeat(rating)} ({rating}/5)
@@ -1060,7 +1066,7 @@ export function RecipeForm({
             </div>
             <div>
               <label htmlFor="nutrition-source" className={labelClass}>
-                Nutrition source
+                {t("form.nutritionSource")}
               </label>
               <select
                 id="nutrition-source"
@@ -1073,27 +1079,27 @@ export function RecipeForm({
                 }
                 className={selectClass}
               >
-                <option value="">Not specified</option>
-                <option value="manual">Manual</option>
-                <option value="ai">AI-estimated</option>
+                <option value="">{t("form.notSpecified")}</option>
+                <option value="manual">{t("form.manual")}</option>
+                <option value="ai">{t("form.aiEstimated")}</option>
               </select>
             </div>
           </div>
 
           <div>
-            <p className={labelClass}>Per serving (optional)</p>
+            <p className={labelClass}>{t("form.perServingOptional")}</p>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {(
                 [
-                  ["calories", "Calories", "kcal"],
-                  ["proteinG", "Protein", "g"],
-                  ["carbsG", "Carbs", "g"],
-                  ["fatG", "Fat", "g"],
+                  ["calories", t("recipe.calories"), "kcal"],
+                  ["proteinG", t("recipe.protein"), "g"],
+                  ["carbsG", t("recipe.carbs"), "g"],
+                  ["fatG", t("recipe.fat"), "g"],
                 ] as const
               ).map(([key, label, suffix]) => (
                 <div key={key}>
                   <label htmlFor={key} className="sr-only">
-                    {label} per serving
+                    {t("form.perServingLabel", { label })}
                   </label>
                   <div className="relative">
                     <input
@@ -1123,14 +1129,14 @@ export function RecipeForm({
 
       <div className="mt-7 flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-ink-faint">
-          Saved recipes live only in your vault — never committed to GitHub.
+          {t("form.privacyNote")}
         </p>
         <div className="flex gap-2.5">
           <Link
             href={mode === "edit" && initial.id ? `/recipes/${initial.id}` : "/"}
             className={buttonStyles("secondary")}
           >
-            Cancel
+            {t("form.cancel")}
           </Link>
           <button
             type="submit"
@@ -1139,10 +1145,10 @@ export function RecipeForm({
           >
             <Save className="size-4" aria-hidden="true" />
             {saving
-              ? "Saving…"
+              ? t("form.saving")
               : mode === "import"
-                ? "Save imported recipe"
-                : "Save recipe"}
+                ? t("form.saveImported")
+                : t("form.save")}
           </button>
         </div>
       </div>

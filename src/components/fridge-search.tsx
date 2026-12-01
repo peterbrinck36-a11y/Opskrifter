@@ -19,13 +19,15 @@ import {
   inputClass,
   panelClass,
 } from "@/components/ui/styles";
+import { useI18n } from "@/components/i18n-provider";
+import type { TranslationKey } from "@/lib/i18n";
 import type { FridgeSearchResponse } from "@/lib/fridge";
 import { cn } from "@/lib/format";
 
-const EXAMPLES = [
-  "chicken thighs, spinach, cream",
-  "eggs, chickpeas, canned tomatoes",
-  "flour, butter, chocolate chips",
+const EXAMPLES: TranslationKey[] = [
+  "fridge.exampleOne",
+  "fridge.exampleTwo",
+  "fridge.exampleThree",
 ];
 
 function errorMessage(body: unknown, fallback: string): string {
@@ -43,6 +45,7 @@ function scoreTone(score: number): string {
 }
 
 export function FridgeSearch() {
+  const { t, tCount } = useI18n();
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +55,7 @@ export function FridgeSearch() {
     event.preventDefault();
     const ingredients = query.trim();
     if (ingredients.length < 2) {
-      setError("Tell us at least one ingredient you have.");
+      setError(t("fridge.errorMissing"));
       return;
     }
     setLoading(true);
@@ -67,15 +70,13 @@ export function FridgeSearch() {
       const body = await response.json().catch(() => null);
       if (!response.ok) {
         throw new Error(
-          errorMessage(body, "The fridge search could not be completed."),
+          errorMessage(body, t("fridge.errorFallback")),
         );
       }
       setResult(body as FridgeSearchResponse);
     } catch (caught) {
       setError(
-        caught instanceof Error
-          ? caught.message
-          : "The fridge search could not be completed.",
+        caught instanceof Error ? caught.message : t("fridge.errorFallback"),
       );
     } finally {
       setLoading(false);
@@ -86,7 +87,7 @@ export function FridgeSearch() {
     <>
       <form onSubmit={search} className={cn(panelClass, "p-5 sm:p-6")}>
         <label htmlFor="fridge-query" className={eyebrowClass}>
-          What do you have?
+          {t("fridge.queryLabel")}
         </label>
         <textarea
           id="fridge-query"
@@ -97,19 +98,19 @@ export function FridgeSearch() {
           }}
           rows={3}
           maxLength={2000}
-          placeholder="I have chicken thighs, spinach, and cream — what can I make?"
+          placeholder={t("fridge.queryPlaceholder")}
           className={cn(inputClass, "mt-2 min-h-24 resize-y py-3 text-base")}
           data-testid="fridge-query"
         />
         <div className="mt-3 flex flex-wrap gap-1.5">
-          {EXAMPLES.map((example) => (
+          {EXAMPLES.map((exampleKey) => (
             <button
-              key={example}
+              key={exampleKey}
               type="button"
-              onClick={() => setQuery(example)}
+              onClick={() => setQuery(t(exampleKey))}
               className={cn(chipClass, "border-line bg-paper text-ink-soft hover:border-forest/40")}
             >
-              {example}
+              {t(exampleKey)}
             </button>
           ))}
         </div>
@@ -125,10 +126,10 @@ export function FridgeSearch() {
             ) : (
               <Search className="size-4" aria-hidden="true" />
             )}
-            {loading ? "Looking through your recipes…" : "Find recipes"}
+            {loading ? t("fridge.loading") : t("fridge.submit")}
           </button>
           <span className="text-xs text-ink-faint">
-            DeepSeek ranks saved recipes and shows what is missing.
+            {t("fridge.hint")}
           </span>
         </div>
         {error ? (
@@ -146,16 +147,14 @@ export function FridgeSearch() {
         <section className="mt-8" aria-live="polite" data-testid="fridge-results">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
-              <p className={eyebrowClass}>From your recipe box</p>
+              <p className={eyebrowClass}>{t("fridge.resultsEyebrow")}</p>
               <h2 className="mt-1 font-display text-2xl text-ink">
-                {result.results.length === 1
-                  ? "1 recipe you can make"
-                  : `${result.results.length} recipes you can make`}
+                {tCount("fridge.resultCount", result.results.length)}
               </h2>
             </div>
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-forest">
               <Sparkles className="size-3.5" aria-hidden="true" />
-              AI-ranked match
+              {t("fridge.aiRanked")}
             </span>
           </div>
 
@@ -192,14 +191,14 @@ export function FridgeSearch() {
                         scoreTone(match.score),
                       )}
                     >
-                      {match.score}% match
+                      {t("fridge.score", { score: match.score })}
                     </span>
                   </div>
 
                   {match.matchedIngredients.length > 0 ? (
                     <div className="mt-4">
                       <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-forest">
-                        You have
+                        {t("fridge.youHave")}
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {match.matchedIngredients.map((ingredient) => (
@@ -218,7 +217,7 @@ export function FridgeSearch() {
                   {match.missingIngredients.length > 0 ? (
                     <div className="mt-3">
                       <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-terracotta-deep">
-                        You need
+                        {t("fridge.youNeed")}
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {match.missingIngredients.map((ingredient) => (
@@ -241,7 +240,7 @@ export function FridgeSearch() {
                   ) : null}
 
                   <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-forest">
-                    Open recipe
+                    {t("fridge.openRecipe")}
                     <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                   </span>
                 </Link>
@@ -249,10 +248,11 @@ export function FridgeSearch() {
             </div>
           ) : (
             <div className="mt-5 rounded-2xl border border-dashed border-line bg-paper-raised/70 px-5 py-10 text-center">
-              <p className="font-display text-xl text-ink">No strong matches yet</p>
+              <p className="font-display text-xl text-ink">
+                {t("fridge.emptyTitle")}
+              </p>
               <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-soft">
-                Add another ingredient you have, or import a few more recipes to give the
-                search more to work with.
+                {t("fridge.emptyBody")}
               </p>
             </div>
           )}

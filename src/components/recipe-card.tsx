@@ -3,11 +3,13 @@ import { Clock, Users } from "lucide-react";
 
 import type { RecipeSummary } from "@/db/recipes";
 import { cn, formatMinutes, sourceTypeLabel, truncate } from "@/lib/format";
+import { t, type Locale } from "@/lib/i18n";
 import { imageUrl } from "@/lib/images";
 import { formatServings } from "@/lib/scaling";
 
 interface RecipeCardProps {
   recipe: RecipeSummary;
+  locale?: Locale;
   className?: string;
 }
 
@@ -51,9 +53,13 @@ export function RecipeArtwork({
   );
 }
 
-export function RecipeCard({ recipe, className }: RecipeCardProps) {
+export function RecipeCard({
+  recipe,
+  locale = "en",
+  className,
+}: RecipeCardProps) {
   const image = imageUrl(recipe.imageThumbPath ?? recipe.imagePath);
-  const total = formatMinutes(recipe.totalMinutes);
+  const total = formatMinutes(recipe.totalMinutes, locale);
 
   return (
     <article
@@ -75,12 +81,12 @@ export function RecipeCard({ recipe, className }: RecipeCardProps) {
           />
           <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
             <span className="rounded-full bg-ink/75 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-paper backdrop-blur">
-              {sourceTypeLabel(recipe.sourceType)}
+              {sourceTypeLabel(recipe.sourceType, locale)}
             </span>
             {recipe.rating ? (
               <span
                 className="rounded-full bg-paper-raised/90 px-2.5 py-1 text-[11px] font-semibold text-ink backdrop-blur"
-                aria-label={`Rated ${recipe.rating} out of 5`}
+                aria-label={t(locale, "card.rated", { rating: recipe.rating })}
               >
                 ★ {recipe.rating}
               </span>

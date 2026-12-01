@@ -11,6 +11,7 @@ import { z } from "zod";
 export const SOURCE_TYPES = [
   "url",
   "photo",
+  "pdf",
   "youtube",
   "manual",
   "ai_fork",

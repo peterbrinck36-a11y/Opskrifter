@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { RecipeView } from "@/components/recipe-view";
 import { getRecipe } from "@/db/recipes";
+import { getTranslator } from "@/lib/i18n-server";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,8 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   const recipe = getRecipe(id);
-  return { title: recipe?.title ?? "Recipe not found" };
+  const { t } = await getTranslator();
+  return { title: recipe?.title ?? t("recipe.notFound") };
 }
 
 export default async function RecipePage({

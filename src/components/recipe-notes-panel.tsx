@@ -10,6 +10,7 @@ import {
   focusRing,
   panelClass,
 } from "@/components/ui/styles";
+import { useI18n } from "@/components/i18n-provider";
 import { cn } from "@/lib/format";
 
 interface RecipeNotesPanelProps {
@@ -24,6 +25,7 @@ export function RecipeNotesPanel({
   initialRating,
 }: RecipeNotesPanelProps) {
   const router = useRouter();
+  const { t } = useI18n();
   const [notes, setNotes] = useState(initialNotes ?? "");
   const [rating, setRating] = useState<number | null>(initialRating);
   const [saving, setSaving] = useState(false);
@@ -47,15 +49,13 @@ export function RecipeNotesPanel({
         error?: { message?: string };
       } | null;
       if (!response.ok) {
-        throw new Error(body?.error?.message ?? "Your notes could not be saved.");
+        throw new Error(body?.error?.message ?? t("notes.error"));
       }
       setStatus("saved");
       router.refresh();
     } catch (caught) {
       setStatus("error");
-      setError(
-        caught instanceof Error ? caught.message : "Your notes could not be saved.",
-      );
+      setError(caught instanceof Error ? caught.message : t("notes.error"));
     } finally {
       setSaving(false);
     }
@@ -69,15 +69,15 @@ export function RecipeNotesPanel({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="notes-heading" className="font-display text-xl text-ink">
-          My kitchen notes
+          {t("notes.title")}
         </h2>
-        <div className="flex items-center gap-1" aria-label="Your rating">
+        <div className="flex items-center gap-1" aria-label={t("notes.ratingLabel")}>
           {[1, 2, 3, 4, 5].map((value) => (
             <button
               key={value}
               type="button"
               onClick={() => setRating((current) => (current === value ? null : value))}
-              aria-label={`Rate ${value} out of 5`}
+              aria-label={t("notes.rate", { value })}
               aria-pressed={rating === value}
               className={cn(
                 "grid size-11 place-items-center rounded-full transition-colors",
@@ -98,7 +98,7 @@ export function RecipeNotesPanel({
       </div>
 
       <label htmlFor="kitchen-notes" className="sr-only">
-        Your kitchen notes
+        {t("notes.label")}
       </label>
       <textarea
         id="kitchen-notes"
@@ -109,7 +109,7 @@ export function RecipeNotesPanel({
         }}
         rows={4}
         maxLength={10_000}
-        placeholder="What worked, what you changed, who liked it…"
+        placeholder={t("notes.placeholder")}
         className={cn(
           "mt-3 min-h-28 w-full resize-y rounded-xl border border-line bg-paper px-3.5 py-3 text-sm leading-relaxed text-ink placeholder:text-ink-faint/70 transition focus:border-forest/50 focus:outline-none focus:ring-2 focus:ring-forest/15",
         )}
@@ -127,14 +127,18 @@ export function RecipeNotesPanel({
           ) : status === "saved" ? (
             <Check className="size-3.5" aria-hidden="true" />
           ) : null}
-          {saving ? "Saving…" : status === "saved" ? "Saved" : "Save notes"}
+          {saving
+            ? t("notes.saving")
+            : status === "saved"
+              ? t("notes.saved")
+              : t("notes.save")}
         </button>
         {rating ? (
           <span className={cn(chipClass, "border-line bg-paper text-ink-soft")}>
             {rating}/5
           </span>
         ) : (
-          <span className="text-xs text-ink-faint">Tap a star to rate.</span>
+          <span className="text-xs text-ink-faint">{t("notes.tapStar")}</span>
         )}
         {error ? (
           <span role="alert" className="text-xs font-medium text-terracotta-deep">

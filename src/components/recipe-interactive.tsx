@@ -28,6 +28,7 @@ import {
   focusRing,
   panelClass,
 } from "@/components/ui/styles";
+import { useI18n } from "@/components/i18n-provider";
 import type { RecipeDetail } from "@/db/recipes";
 import { cn } from "@/lib/format";
 import { imageUrl } from "@/lib/images";
@@ -129,6 +130,7 @@ function readChecklist(recipeId: string): {
 }
 
 export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
+  const { t } = useI18n();
   const [scale, setScale] = useState(1);
   const [customScale, setCustomScale] = useState("");
   const [scaleError, setScaleError] = useState<string | null>(null);
@@ -301,7 +303,7 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
         Notification.permission === "granted"
       ) {
         try {
-          new Notification("Timer done", {
+          new Notification(t("cook.timerDone"), {
             body: timer.label,
             tag: timer.id,
           });
@@ -310,7 +312,7 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
         }
       }
     }
-  }, [playChime, timers]);
+  }, [playChime, t, timers]);
 
   useEffect(() => {
     if (!cookMode) return;
@@ -398,7 +400,7 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
   const applyCustomScale = () => {
     const value = Number(customScale.trim().replace(",", "."));
     if (!Number.isFinite(value) || value < MIN_SCALE || value > MAX_SCALE) {
-      setScaleError(`Enter a scale between ${MIN_SCALE} and ${MAX_SCALE}.`);
+      setScaleError(t("view.scaleError", { min: MIN_SCALE, max: MAX_SCALE }));
       return;
     }
     setScale(sanitizeScale(value));
@@ -412,7 +414,7 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
           <section className={panelClass} aria-labelledby="ingredients-heading">
             <div className="flex items-baseline justify-between gap-3 border-b border-line-soft px-5 py-4">
               <h2 id="ingredients-heading" className="font-display text-2xl text-ink">
-                Ingredients
+                {t("view.ingredients")}
               </h2>
               <span className="text-xs font-medium text-ink-faint">
                 {scaledServings}
@@ -421,7 +423,7 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
 
             <div className="border-b border-line-soft px-5 py-4" data-testid="scale-control">
               <div className="flex items-center justify-between gap-2">
-                <span className={eyebrowClass}>Scale</span>
+                <span className={eyebrowClass}>{t("view.scale")}</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -434,10 +436,10 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
                     scale === 1 && "invisible",
                   )}
                 >
-                  Reset
+                  {t("view.reset")}
                 </button>
               </div>
-              <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Scale recipe">
+              <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={t("view.scaleRecipe")}>
                 {SCALE_PRESETS.map((preset) => (
                   <button
                     key={preset}
@@ -462,7 +464,7 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
               </div>
               <div className="mt-2 flex items-center gap-2">
                 <label className="sr-only" htmlFor="custom-scale">
-                  Custom scale
+                  {t("view.customScale")}
                 </label>
                 <input
                   id="custom-scale"
@@ -473,7 +475,7 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
                   onKeyDown={(event) => {
                     if (event.key === "Enter") applyCustomScale();
                   }}
-                  placeholder="Custom"
+                  placeholder={t("view.customPlaceholder")}
                   className="min-h-11 w-24 rounded-full border border-line bg-paper-raised px-3 text-sm text-ink placeholder:text-ink-faint/70 focus:border-forest/50 focus:outline-none focus:ring-2 focus:ring-forest/15"
                   aria-invalid={scaleError ? true : undefined}
                 />
@@ -487,7 +489,7 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
                     "min-h-11",
                   )}
                 >
-                  Apply
+                  {t("view.apply")}
                 </button>
                 <span className="text-xs text-ink-faint" data-testid="scale-current">
                   {scaleLabel(scale)} · {scaledServings}
@@ -532,7 +534,7 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
                             ) : null}
                             {ingredient.optional ? (
                               <span className="ml-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">
-                                optional
+                                {t("view.optional")}
                               </span>
                             ) : null}
                           </span>
@@ -555,10 +557,10 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 id="steps-heading" className="font-display text-2xl text-ink">
-                Method
+                {t("view.method")}
               </h2>
               <p className="mt-1 text-xs text-ink-faint">
-                Tap a time to start a timer. Amounts update with the scale.
+                {t("view.methodHint")}
               </p>
             </div>
             <button
@@ -568,7 +570,7 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
               data-testid="cook-mode-open"
             >
               <ChefHat className="size-4" aria-hidden="true" />
-              Cook Mode
+              {t("view.cookMode")}
             </button>
           </div>
 
@@ -639,7 +641,7 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
           data-testid="cook-mode-open-mobile"
         >
           <ChefHat className="size-5" aria-hidden="true" />
-          Cook
+          {t("view.cook")}
         </button>
       ) : null}
 
@@ -688,6 +690,7 @@ function RichStepText({
   onStartTimer: (timer: DetectedTimer, stepNumber: number) => void;
   cook?: boolean;
 }) {
+  const { t } = useI18n();
   const timers = findTimers(text);
   const mentions = findIngredientMentions(
     text,
@@ -738,7 +741,7 @@ function RichStepText({
             focusRing,
             cook ? "px-2.5 py-1 text-[0.7em]" : "px-2 py-0.5 text-[0.78em]",
           )}
-          aria-label={`Start a timer for ${event.timer.text}`}
+          aria-label={t("view.startTimerFor", { time: event.timer.text })}
           data-testid="step-timer"
         >
           <Timer className="size-3" aria-hidden="true" />
@@ -780,13 +783,14 @@ function RichStepText({
 }
 
 function WakeBadge({ status }: { status: WakeStatus }) {
+  const { t } = useI18n();
   if (status === "idle") return null;
   const copy: Record<Exclude<WakeStatus, "idle">, string> = {
-    requesting: "Keeping screen on…",
-    active: "Screen stays on",
-    released: "Wake lock released",
-    denied: "Wake lock blocked",
-    unsupported: "Wake lock unavailable",
+    requesting: t("wake.requesting"),
+    active: t("wake.active"),
+    released: t("wake.released"),
+    denied: t("wake.denied"),
+    unsupported: t("wake.unsupported"),
   };
   return (
     <span
@@ -845,6 +849,7 @@ function CookMode({
   onStartTimer: (timer: DetectedTimer, stepNumber: number) => void;
   wakeStatus: WakeStatus;
 }) {
+  const { t, tCount } = useI18n();
   const doneSteps = checkedSteps.size;
   const totalSteps = recipe.steps.length;
 
@@ -859,7 +864,7 @@ function CookMode({
       <header className="shrink-0 border-b border-line bg-paper-raised/95 px-4 py-3 backdrop-blur sm:px-6">
         <div className="mx-auto flex max-w-7xl items-center gap-3">
           <div className="min-w-0 flex-1">
-            <p className={eyebrowClass}>Cook mode</p>
+            <p className={eyebrowClass}>{t("cook.eyebrow")}</p>
             <h2
               id="cook-mode-title"
               className="truncate font-display text-xl text-ink sm:text-2xl"
@@ -882,7 +887,7 @@ function CookMode({
               "grid size-11 shrink-0 place-items-center rounded-full border border-line bg-paper text-ink transition-colors hover:bg-paper-deep",
               focusRing,
             )}
-            aria-label="Exit cook mode"
+            aria-label={t("cook.exit")}
             data-testid="cook-mode-close"
           >
             <X className="size-5" aria-hidden="true" />
@@ -905,7 +910,9 @@ function CookMode({
               </div>
             ) : null}
             <div className="flex items-baseline justify-between gap-3 border-b border-line pb-3">
-              <h3 className="font-display text-2xl text-ink">Ingredients</h3>
+              <h3 className="font-display text-2xl text-ink">
+                {t("cook.ingredients")}
+              </h3>
               <span className="text-sm font-medium text-ink-faint">
                 {scaledServings}
               </span>
@@ -968,10 +975,10 @@ function CookMode({
                 id="cook-steps-heading"
                 className="font-display text-2xl text-ink"
               >
-                Method
+                {t("cook.method")}
               </h3>
               <span className="text-sm font-medium text-ink-faint">
-                {totalSteps} steps
+                {tCount("cook.stepCount", totalSteps)}
               </span>
             </div>
             {stepGroups.map((group, groupIndex) => (
@@ -995,9 +1002,11 @@ function CookMode({
                           type="button"
                           role="checkbox"
                           aria-checked={checked}
-                          aria-label={`Mark step ${currentStep} ${
-                            checked ? "not done" : "done"
-                          }`}
+                          aria-label={
+                            checked
+                              ? t("cook.markStepNotDone", { step: currentStep })
+                              : t("cook.markStepDone", { step: currentStep })
+                          }
                           onClick={() => onToggleStep(step.id)}
                           className={cn(
                             "mt-0.5 grid size-11 place-items-center rounded-full border-2 font-display text-lg font-semibold transition-colors",
@@ -1048,7 +1057,7 @@ function CookMode({
         />
       ) : (
         <div className="shrink-0 border-t border-line bg-paper-raised px-4 py-2.5 text-center text-xs text-ink-faint">
-          Tap a highlighted time in any step to start a timer.
+          {t("cook.timerHint")}
         </div>
       )}
     </div>
@@ -1070,6 +1079,7 @@ function TimerDock({
   onOpenCook?: () => void;
   cook?: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <div
       className={cn(
@@ -1099,7 +1109,10 @@ function TimerDock({
           >
             <div className="min-w-0 flex-1">
               <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-ink-faint">
-                Step {timer.stepNumber} · {timer.label}
+                {t("cook.timerStep", {
+                  step: timer.stepNumber,
+                  label: timer.label,
+                })}
               </p>
               <p
                 className={cn(
@@ -1119,7 +1132,7 @@ function TimerDock({
                 "grid size-11 shrink-0 place-items-center rounded-full border border-line bg-paper-raised text-forest transition-colors hover:bg-forest-soft",
                 focusRing,
               )}
-              aria-label={timer.running ? "Pause timer" : "Start timer"}
+              aria-label={timer.running ? t("cook.pauseTimer") : t("cook.startTimer")}
               data-testid="timer-pause"
             >
               {timer.running ? (
@@ -1135,7 +1148,7 @@ function TimerDock({
                 "grid size-11 shrink-0 place-items-center rounded-full border border-line bg-paper-raised text-ink-soft transition-colors hover:bg-paper-deep",
                 focusRing,
               )}
-              aria-label="Reset timer"
+              aria-label={t("cook.resetTimer")}
               data-testid="timer-reset"
             >
               <RotateCcw className="size-4" aria-hidden="true" />
@@ -1147,7 +1160,7 @@ function TimerDock({
                 "grid size-11 shrink-0 place-items-center rounded-full text-ink-faint transition-colors hover:bg-paper-deep hover:text-ink",
                 focusRing,
               )}
-              aria-label="Remove timer"
+              aria-label={t("cook.removeTimer")}
               data-testid="timer-remove"
             >
               <X className="size-4" aria-hidden="true" />
@@ -1163,8 +1176,8 @@ function TimerDock({
               "grid size-11 shrink-0 place-items-center self-center rounded-full border border-line bg-paper-raised text-forest transition-colors hover:bg-forest-soft",
               focusRing,
             )}
-            aria-label="Open cook mode"
-            title="Open cook mode"
+            aria-label={t("cook.openCookMode")}
+            title={t("cook.openCookMode")}
             data-testid="timer-open-cook"
           >
             <ChefHat className="size-5" aria-hidden="true" />

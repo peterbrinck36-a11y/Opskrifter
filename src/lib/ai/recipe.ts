@@ -190,6 +190,57 @@ export async function extractRecipeFromPhoto(
   });
 }
 
+/**
+ * Read one or more rendered PDF pages (scanned cookbook pages) with vision.
+ */
+export async function extractRecipeFromPdfPages(
+  pages: Buffer[],
+  options: AiRecipeOptions = {},
+): Promise<RecipeDraft> {
+  if (pages.length === 0) {
+    throw new Error("No PDF pages to read");
+  }
+
+  const prompt = [
+    `The attached images are pages from a PDF recipe${pages.length > 1 ? " (possibly scanned cookbook pages)" : ""}.`,
+    "Read every page carefully and combine them into one complete recipe with every ingredient quantity and every step.",
+    "Ignore page numbers, running headers, footers, chapter titles, and unrelated prose.",
+    "If a word is ambiguous, choose the most likely culinary reading rather than inventing a new ingredient.",
+    "Do not invent ingredients, quantities, or steps that are not supported by the pages.",
+  ].join("\n");
+
+  const messages: ChatCompletionMessageParam[] = [
+    {
+      role: "user",
+      content: [
+        { type: "text", text: prompt },
+        ...pages.map((page) => ({
+          type: "image_url" as const,
+          image_url: {
+            url: `data:image/jpeg;base64,${page.toString("base64")}`,
+            detail: "high" as const,
+          },
+        })),
+      ],
+    },
+  ];
+
+  const raw = await completeJson({
+    messages,
+    schema: RecipeDraftSchema,
+    maxTokens: options.maxTokens ?? 12_000,
+    temperature: 0.15,
+    label: "recipe",
+  });
+
+  return normalizeDraft(raw, {
+    sourceType: "pdf",
+    sourceName: "PDF import",
+    nutritionSource: "ai",
+    ...options,
+  });
+}
+
 export interface YoutubeSource {
   title: string;
   channel: string | null;

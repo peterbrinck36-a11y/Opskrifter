@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Class-based dark mode: the root layout and theme toggle put `.dark` on <html>. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-paper: #f7f3ea;
   --color-paper-raised: #fffdf7;
@@ -29,6 +32,33 @@
   --animate-rise: rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/*
+ * Warm charcoal/forest palette for dark mode. Every token above is overridden
+ * so pages, cards, forms, dialogs, Cook Mode, the timer dock and native
+ * controls all flip together. Values are deliberately warm, never pure black.
+ */
+.dark {
+  color-scheme: dark;
+  --color-paper: #141a17;
+  --color-paper-raised: #1c231f;
+  --color-paper-deep: #232b26;
+  --color-ink: #ece7db;
+  --color-ink-soft: #b6bdb3;
+  --color-ink-faint: #8d968d;
+  --color-forest: #8cc6a4;
+  --color-forest-deep: #a6d6ba;
+  --color-forest-soft: #1f3328;
+  --color-terracotta: #e08a63;
+  --color-terracotta-deep: #f2ab8c;
+  --color-terracotta-soft: #3a251d;
+  --color-line: #38423b;
+  --color-line-soft: #2b342e;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35),
+    0 18px 40px -28px rgb(0 0 0 / 0.8);
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.4),
+    0 28px 60px -32px rgb(0 0 0 / 0.9);
+}
+
 @keyframes rise {
   from {
     opacity: 0;
@@ -42,9 +72,15 @@
 
 @layer base {
   html {
+    color-scheme: light;
     background-color: var(--color-paper);
     color: var(--color-ink);
+    scrollbar-color: var(--color-line) var(--color-paper);
     -webkit-text-size-adjust: 100%;
+  }
+
+  html.dark {
+    color-scheme: dark;
   }
 
   body {

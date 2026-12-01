@@ -4,18 +4,20 @@ A self-hosted recipe vault for the recipes you actually cook. Import from a URL,
 a cookbook photo, a YouTube video, or type one in by hand — everything is stored in
 one database shape and rendered by the same calm, distraction-free layout.
 
-Built for a single household and deployed as one container with Dockge. The UI is
-English; kitchen units are Danish (`g`, `dl`, `spsk`, `tsk`, `stk`, `°C`).
+Built for a single household and deployed as one container with Dockge. The
+interface is available in English and Danish, with a light and dark theme; kitchen
+units always stay Danish (`g`, `dl`, `spsk`, `tsk`, `stk`, `°C`).
 
 ## Features
 
-- **One unified recipe layout.** Blog imports, photo OCR, YouTube imports, AI
+- **One unified recipe layout.** Blog imports, photo OCR, PDF imports, YouTube imports, AI
   variants, and manual recipes all use the same cards, detail page, and Cook Mode.
 - **URL import.** JSON-LD (`schema.org/Recipe`) is read first; pages without it
   fall back to Readability plus DeepSeek extraction. Scraped HTML is never stored
   or rendered.
 - **Photo & cookbook OCR.** Upload a JPEG, PNG, WebP, GIF, or AVIF photo and edit
   the extracted recipe before saving.
+- **PDF import.** Upload a cookbook or recipe PDF. Text PDFs are read directly; scanned pages are rendered and sent to DeepSeek vision. Up to 20 MB, 40 text pages, or 6 rendered scan pages.
 - **YouTube import.** Uses captions when available and falls back to the video
   description with an explicit warning.
 - **Local image archive.** Hero images are re-encoded to WebP (1600 px + 640 px
@@ -38,6 +40,13 @@ English; kitchen units are Danish (`g`, `dl`, `spsk`, `tsk`, `stk`, `°C`).
 - **Auto-tags & macros.** Imported recipes are enriched with tags, cuisine, meal
   type, times, and per-serving nutrition when those fields are missing. AI macros
   are visibly marked as AI-estimated; source-provided nutrition wins.
+- **Light & dark theme.** A warm paper theme and a warm charcoal/forest dark theme.
+  The Sun/Moon toggle in the header remembers your choice; first visits follow
+  your operating system preference.
+- **English & Danish interface.** The EN/DA header toggle translates all UI
+  chrome — navigation, forms, hints, empty states, Cook Mode, import, fridge,
+  notes and dialogs. Your recipes, tags, notes and AI output stay exactly as
+  stored, and quantities keep Danish units and the decimal comma.
 - **Optional shared-password gate.** Set `APP_PASSWORD` to protect the whole vault.
 
 ## Stack
@@ -45,7 +54,9 @@ English; kitchen units are Danish (`g`, `dl`, `spsk`, `tsk`, `stk`, `°C`).
 | Concern | Choice |
 | --- | --- |
 | Framework | Next.js 16 App Router, React 19, TypeScript 5.9 |
-| Styling | Tailwind CSS 4 (CSS-first) |
+| Styling | Tailwind CSS 4 (CSS-first, class-based dark mode) |
+| Interface | Typed English/Danish dictionaries, client provider + server helpers |
+| Theme | `.dark` on `<html>`, cookie + localStorage, system default |
 | Database | SQLite via `better-sqlite3` + Drizzle ORM |
 | Validation | Zod 4 |
 | AI | Official `openai` SDK → DeepSeek `deepseek-flash` |
@@ -55,6 +66,23 @@ English; kitchen units are Danish (`g`, `dl`, `spsk`, `tsk`, `stk`, `°C`).
 
 The app is a single Next.js process. SQLite and images live under `DATA_DIR`
 (`/app/data` in Docker); there is no separate database service.
+
+## Theme and language
+
+Both preferences are per-browser and need no account:
+
+- **Theme** is stored in the `opskrifter_theme` cookie (1 year) and mirrored to
+  `localStorage`. The root layout reads the cookie so the correct `.dark` class is
+  already on `<html>` in the server HTML; a tiny pre-paint script reconciles
+  `localStorage`/`prefers-color-scheme` so the first visit never flashes.
+- **Language** is stored in the `opskrifter_lang` cookie (1 year) and mirrored to
+  `localStorage`. The server layout sets `<html lang="en|da">`; the header toggle
+  updates the cookie and calls `router.refresh()` so server components re-render
+  in the new language.
+
+Translation only affects interface copy. Recipe titles, descriptions, ingredients,
+steps, tags, personal notes and AI output are never translated. Kitchen units and
+numbers stay Danish in both languages (`2,4 dl`, `180 °C`, `spsk`).
 
 ## Local development
 
@@ -291,24 +319,28 @@ with an isolated `.e2e-data` directory. They never touch your personal `data/`.
 
 ```bash
 npx playwright install chromium   # once
-npm run test:e2e                  # builds, seeds, starts :3100, runs 5 specs x 2 viewports
+npm run test:e2e                  # builds, seeds, starts :3100, runs 8 tests x 2 viewports
 ```
 
 The E2E suite covers the library/search/tags, scaling, inline step amounts, Cook
 Mode check-offs and persistence, timer start/pause/reset/remove, manual
-create/edit/delete, import-page validation, missing-key error handling, and
-horizontal-overflow/console-error checks at 1440×900 and 390×844.
+create/edit/delete, import-page validation, missing-key error handling, theme
+toggling/persistence (including a system-dark first visit), English/Danish
+switching with recipe content left untranslated, and horizontal-overflow/
+console-error checks at 1440×900 and 390×844.
 
 ## Project structure
 
 ```
 src/app/                 App Router pages and API route handlers
-src/components/          RecipeCard, RecipeView, RecipeInteractive, forms, modals
+src/components/          RecipeCard, RecipeView, RecipeInteractive, forms, modals,
+                         I18nProvider, ThemeToggle, LocaleToggle
 src/db/                  Drizzle schema, lazy SQLite, queries, seed, migrations
 src/lib/schemas/         Zod contracts (request/AI/domain single source of truth)
 src/lib/ai/              DeepSeek client, extraction, enrichment, modification, fridge
 src/lib/import/          SSRF-safe fetch, JSON-LD, Readability, images, URL/YouTube/photo
-src/lib/                 Units, scaling, timers, step ingredients, auth, formatting
+src/lib/                 Units, scaling, timers, step ingredients, auth, formatting,
+                         i18n.ts/i18n-server.ts, theme.ts
 drizzle/                 Generated SQL migrations (copied into the image)
 data/                    Runtime data, gitignored
 ```
@@ -319,6 +351,8 @@ data/                    Runtime data, gitignored
 - URL imports are SSRF-guarded: http(s) only, DNS resolved and validated at
   connection time, private/loopback/link-local addresses rejected, redirects
   re-validated, and response size/time capped.
+- PDF uploads are capped at 20 MB and checked for the `%PDF-` signature before
+  MuPDF parses them; page counts and extracted text are capped.
 - Uploaded images are magic-byte sniffed, size-limited, re-encoded with `sharp`,
   and served through an allowlisted filename route. SVG is rejected.
 - Scraped HTML is never rendered; all recipe text is stored as structured data
@@ -328,6 +362,8 @@ data/                    Runtime data, gitignored
 
 ## Known limitations
 
+- **PDF scans use vision.** Text PDFs are read directly; scanned PDFs require
+  DeepSeek and render only the first 6 pages for extraction.
 - **Wake Lock and notifications require a secure context.** They work on
   `localhost` and HTTPS, but are blocked on plain-HTTP LAN addresses. Cook Mode
   still works; the badge reports the wake-lock state.
@@ -337,5 +373,8 @@ data/                    Runtime data, gitignored
 - **AI nutrition is an estimate.** It is labeled AI-estimated and can be edited.
 - **Single-user by design.** There are no accounts, sharing, or per-user data
   isolation.
+- **Only the interface is translated.** Recipe content and AI output stay in the
+  language they were saved in; units and quantities remain Danish in both UI
+  languages.
 - **SQLite is single-process.** Run one container only; do not scale replicas
   against the same database file.

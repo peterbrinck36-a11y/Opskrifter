@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Trash2, X } from "lucide-react";
 
 import { buttonStyles } from "@/components/ui/styles";
+import { useI18n } from "@/components/i18n-provider";
 import { cn } from "@/lib/format";
 
 interface DeleteRecipeButtonProps {
@@ -17,6 +18,7 @@ export function DeleteRecipeButton({
   recipeTitle,
 }: DeleteRecipeButtonProps) {
   const router = useRouter();
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,15 +50,13 @@ export function DeleteRecipeButton({
         const body = (await response.json().catch(() => null)) as
           | { error?: { message?: string } }
           | null;
-        throw new Error(body?.error?.message ?? "Could not delete the recipe.");
+        throw new Error(body?.error?.message ?? t("delete.error"));
       }
       setOpen(false);
       router.push("/");
       router.refresh();
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Could not delete the recipe.",
-      );
+      setError(caught instanceof Error ? caught.message : t("delete.error"));
     } finally {
       setBusy(false);
     }
@@ -70,12 +70,12 @@ export function DeleteRecipeButton({
         onClick={() => setOpen(true)}
       >
         <Trash2 className="size-4" aria-hidden="true" />
-        Delete
+        {t("delete.button")}
       </button>
 
       {open ? (
         <div
-          className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink/45 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink/45 p-4 backdrop-blur-sm dark:bg-black/60"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !busy) setOpen(false);
@@ -90,13 +90,13 @@ export function DeleteRecipeButton({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-terracotta">
-                  Delete recipe
+                  {t("delete.eyebrow")}
                 </p>
                 <h2
                   id="delete-recipe-title"
                   className="mt-2 font-display text-2xl leading-snug text-ink"
                 >
-                  Remove “{recipeTitle}”?
+                  {t("delete.title", { title: recipeTitle })}
                 </h2>
               </div>
               <button
@@ -104,15 +104,14 @@ export function DeleteRecipeButton({
                 onClick={() => setOpen(false)}
                 disabled={busy}
                 className="grid size-10 shrink-0 place-items-center rounded-full text-ink-faint transition-colors hover:bg-paper-deep hover:text-ink disabled:opacity-50"
-                aria-label="Close"
+                aria-label={t("delete.close")}
               >
                 <X className="size-4" aria-hidden="true" />
               </button>
             </div>
 
             <p className="mt-3 text-sm leading-relaxed text-ink-soft">
-              This permanently removes the recipe, its ingredients, steps, tags,
-              and any saved variants. This cannot be undone.
+              {t("delete.body")}
             </p>
 
             {error ? (
@@ -132,7 +131,7 @@ export function DeleteRecipeButton({
                 onClick={() => setOpen(false)}
                 disabled={busy}
               >
-                Keep recipe
+                {t("delete.keep")}
               </button>
               <button
                 type="button"
@@ -141,7 +140,7 @@ export function DeleteRecipeButton({
                 disabled={busy}
               >
                 <Trash2 className="size-4" aria-hidden="true" />
-                {busy ? "Deleting…" : "Delete permanently"}
+                {busy ? t("delete.deleting") : t("delete.confirm")}
               </button>
             </div>
           </div>

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { RecipeForm } from "@/components/recipe-form";
 import { numberText, type RecipeFormInitial } from "@/lib/recipe-form";
 import { getRecipe } from "@/db/recipes";
+import { getTranslator } from "@/lib/i18n-server";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,12 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   const recipe = getRecipe(id);
-  return { title: recipe ? `Edit ${recipe.title}` : "Recipe not found" };
+  const { t } = await getTranslator();
+  return {
+    title: recipe
+      ? t("recipe.editMeta", { title: recipe.title })
+      : t("recipe.notFound"),
+  };
 }
 
 export default async function EditRecipePage({

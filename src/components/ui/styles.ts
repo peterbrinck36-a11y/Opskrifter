@@ -18,7 +18,7 @@ const variants = {
   secondary:
     "border border-line bg-paper-raised text-ink hover:border-forest/40 hover:bg-forest-soft/60",
   ghost: "text-ink-soft hover:bg-paper-deep hover:text-ink",
-  danger: "bg-terracotta text-white hover:bg-terracotta-deep",
+  danger: "bg-terracotta text-paper hover:bg-terracotta-deep",
 } as const;
 
 export function buttonStyles(

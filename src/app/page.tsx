@@ -13,12 +13,14 @@ import {
 } from "@/components/ui/styles";
 import { countRecipes, listRecipes, listTagFacets } from "@/db/recipes";
 import { cn } from "@/lib/format";
+import { getTranslator } from "@/lib/i18n-server";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Library",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getTranslator();
+  return { title: { absolute: t("home.metaTitle") } };
+}
 
 interface HomeProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -31,6 +33,7 @@ function firstValue(value: string | string[] | undefined): string {
 
 export default async function HomePage({ searchParams }: HomeProps) {
   const params = await searchParams;
+  const { locale, t, tCount } = await getTranslator();
   const q = firstValue(params.q).trim();
   const tag = firstValue(params.tag).trim();
 
@@ -56,14 +59,12 @@ export default async function HomePage({ searchParams }: HomeProps) {
         />
 
         <div className="relative mx-auto w-full max-w-6xl px-4 pb-10 pt-12 sm:px-6 sm:pb-14 sm:pt-16 lg:px-8">
-          <p className={eyebrowClass}>Your kitchen, organized</p>
+          <p className={eyebrowClass}>{t("home.eyebrow")}</p>
           <h1 className="mt-3 max-w-2xl text-4xl leading-[1.03] text-ink sm:text-5xl lg:text-6xl">
-            Recipes worth
-            <br className="hidden sm:block" /> coming back to.
+            {t("home.title")}
           </h1>
           <p className="mt-4 max-w-xl text-base leading-relaxed text-ink-soft sm:text-lg">
-            One calm home for every recipe — scraped from the web, photographed
-            from a cookbook, or written down by hand.
+            {t("home.intro")}
           </p>
 
           <form
@@ -73,7 +74,7 @@ export default async function HomePage({ searchParams }: HomeProps) {
             className="mt-8 flex w-full max-w-xl items-stretch gap-2"
           >
             <label htmlFor="recipe-search" className="sr-only">
-              Search recipes, ingredients, or tags
+              {t("home.searchLabel")}
             </label>
             <div className="relative min-w-0 flex-1">
               <Search
@@ -85,7 +86,7 @@ export default async function HomePage({ searchParams }: HomeProps) {
                 name="q"
                 type="search"
                 defaultValue={q}
-                placeholder="Search recipes, ingredients, tags…"
+                placeholder={t("home.searchPlaceholder")}
                 className={cn(inputClass, "min-h-12 pl-10")}
                 data-testid="search-input"
                 autoComplete="off"
@@ -96,7 +97,7 @@ export default async function HomePage({ searchParams }: HomeProps) {
               type="submit"
               className={cn(buttonStyles("primary", "lg"), "shrink-0 px-5")}
             >
-              <span className="hidden sm:inline">Search</span>
+              <span className="hidden sm:inline">{t("home.searchAction")}</span>
               <Search className="size-4 sm:hidden" aria-hidden="true" />
             </button>
           </form>
@@ -104,30 +105,28 @@ export default async function HomePage({ searchParams }: HomeProps) {
           <div className="mt-6 flex flex-wrap items-center gap-2">
             <Link href="/import" className={buttonStyles("secondary", "md")}>
               <Sparkles className="size-4" aria-hidden="true" />
-              Import a recipe
+              {t("home.importCta")}
             </Link>
             <Link href="/fridge" className={buttonStyles("secondary", "md")}>
               <Search className="size-4" aria-hidden="true" />
-              Cook from my fridge
+              {t("home.fridgeCta")}
             </Link>
             <Link href="/recipes/new" className={buttonStyles("ghost", "md")}>
-              Add by hand
+              {t("home.addManually")}
             </Link>
           </div>
 
           <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-ink-faint">
             <span>
-              <span className="font-semibold text-ink">{totalRecipes}</span>{" "}
-              {totalRecipes === 1 ? "recipe" : "recipes"}
+              {tCount("home.recipeCount", totalRecipes)}
             </span>
             <span className="hidden h-1 w-1 rounded-full bg-line sm:block" />
             <span>
-              <span className="font-semibold text-ink">{allTagCount}</span>{" "}
-              {allTagCount === 1 ? "tag" : "tags"}
+              {tCount("home.tagCount", allTagCount)}
             </span>
             <span className="inline-flex items-center gap-1.5 text-forest">
               <Sparkles className="size-3.5" aria-hidden="true" />
-              One layout for every recipe
+              {t("home.oneLayout")}
             </span>
           </div>
         </div>
@@ -137,7 +136,7 @@ export default async function HomePage({ searchParams }: HomeProps) {
         {facets.length > 0 ? (
           <div
             className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-3 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
-            aria-label="Filter by tag"
+            aria-label={t("home.filterByTag")}
             data-testid="tag-filters"
           >
             <Link
@@ -149,7 +148,7 @@ export default async function HomePage({ searchParams }: HomeProps) {
               )}
               aria-current={tag ? undefined : "page"}
             >
-              All
+              {t("home.allTags")}
             </Link>
             {facets.map((facet) => (
               <Link
@@ -176,23 +175,21 @@ export default async function HomePage({ searchParams }: HomeProps) {
           <div>
             <h2 className="font-display text-2xl text-ink">
               {q
-                ? `Results for “${q}”`
+                ? t("home.resultsFor", { query: q })
                 : tag
                   ? tag
                   : hasFilters
-                    ? "Filtered recipes"
-                    : "The recipe box"}
+                    ? t("home.filteredRecipes")
+                    : t("home.recipeBox")}
             </h2>
             <p className="mt-1 text-sm text-ink-faint">
-              {recipes.length === 1
-                ? "1 recipe"
-                : `${recipes.length} recipes`}
-              {hasFilters ? " matching your filters" : " saved"}
+              {tCount("home.resultCount", recipes.length)}{" "}
+              {hasFilters ? t("home.matchingFilters") : t("home.saved")}
             </p>
           </div>
           {hasFilters ? (
             <Link href="/" className="text-sm font-semibold text-forest underline-offset-4 hover:underline">
-              Clear filters
+              {t("home.clearFilters")}
             </Link>
           ) : null}
         </div>
@@ -206,6 +203,7 @@ export default async function HomePage({ searchParams }: HomeProps) {
               <RecipeCard
                 key={recipe.id}
                 recipe={recipe}
+                locale={locale}
                 className="animate-rise"
               />
             ))}
@@ -216,21 +214,23 @@ export default async function HomePage({ searchParams }: HomeProps) {
               <Search className="size-6" aria-hidden="true" />
             </div>
             <h2 className="mt-5 font-display text-2xl text-ink">
-              {totalRecipes === 0 ? "Your recipe box is empty" : "No recipes found"}
+              {totalRecipes === 0
+                ? t("home.emptyTitle")
+                : t("home.noResultsTitle")}
             </h2>
             <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-soft">
               {totalRecipes === 0
-                ? "Import a recipe from a link, a photo, or a video — or add your first one by hand."
-                : "Try a different ingredient or clear the filters. Search looks at titles, descriptions, ingredients, and tags."}
+                ? t("home.emptyBody")
+                : t("home.noResultsBody")}
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               {hasFilters ? (
                 <Link href="/" className={buttonStyles("secondary")}>
-                  Clear filters
+                  {t("home.clearFilters")}
                 </Link>
               ) : null}
               <Link href="/recipes/new" className={buttonStyles("primary")}>
-                Add a recipe
+                {t("home.addRecipe")}
               </Link>
             </div>
           </div>
