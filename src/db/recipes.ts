@@ -610,6 +610,50 @@ export function updateRecipe(id: string, input: RecipeInput): boolean {
   return true;
 }
 
+export interface RecipeImage {
+  imagePath: string | null;
+  imageThumbPath: string | null;
+}
+
+export function getRecipeImage(id: string): RecipeImage | null {
+  const db = getDb();
+  return (
+    db
+      .select({
+        imagePath: recipes.imagePath,
+        imageThumbPath: recipes.imageThumbPath,
+      })
+      .from(recipes)
+      .where(eq(recipes.id, id))
+      .get() ?? null
+  );
+}
+
+export function updateRecipeImage(id: string, image: RecipeImage): boolean {
+  const db = getDb();
+  const result = db
+    .update(recipes)
+    .set({
+      imagePath: image.imagePath,
+      imageThumbPath: image.imageThumbPath,
+      updatedAt: new Date(),
+    })
+    .where(eq(recipes.id, id))
+    .run();
+  return result.changes > 0;
+}
+
+/** True when any recipe (including variants) still uses this image file. */
+export function isRecipeImageReferenced(filename: string): boolean {
+  const db = getDb();
+  const row = db
+    .select({ id: recipes.id })
+    .from(recipes)
+    .where(or(eq(recipes.imagePath, filename), eq(recipes.imageThumbPath, filename)))
+    .get();
+  return Boolean(row);
+}
+
 export function updateRecipeMeta(
   id: string,
   patch: { notes?: string | null; rating?: number | null },

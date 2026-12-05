@@ -12,7 +12,7 @@ import {
 
 import { DeleteRecipeButton } from "@/components/delete-recipe-button";
 import { ModifyRecipeButton } from "@/components/modify-recipe-button";
-import { RecipeArtwork } from "@/components/recipe-card";
+import { RecipeImageEditor } from "@/components/recipe-image-editor";
 import { RecipeInteractive } from "@/components/recipe-interactive";
 import { RecipeNotesPanel } from "@/components/recipe-notes-panel";
 import {
@@ -220,7 +220,11 @@ export async function RecipeView({ recipe }: RecipeViewProps) {
         </div>
 
         <div className="relative aspect-[16/10] overflow-hidden rounded-3xl border border-line-soft bg-paper-deep shadow-card sm:aspect-[16/9] lg:mt-1 lg:aspect-[4/3]">
-          <RecipeArtwork src={image} alt={recipe.title} loading="eager" />
+          <RecipeImageEditor
+            recipeId={recipe.id}
+            title={recipe.title}
+            imageSrc={image}
+          />
           <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-ink/35 to-transparent dark:from-black/60" />
           {recipe.sourceUrl ? (
             <a

@@ -92,7 +92,7 @@ src/lib/
   fridge.ts                 Fridge ranking validation + catalog attach (client-safe)
   ai/                       DeepSeek client + recipe extraction, enrichment,
                             modification, fridge ranking (server-only)
-  import/                   SSRF-safe fetch, JSON-LD, Readability, normalize,
+  import/                   SSRF-safe fetch, Readability, normalize,
                             image archiving, URL/YouTube/photo/PDF importers,
                             headless-browser + Wayback fallback for blocked sites
 drizzle/                    Generated SQL migrations (copied into Docker image)
@@ -238,8 +238,8 @@ the same `RecipeView`. Saving a variant is one transaction.
 1. **Foundation & DB** — scaffold, AGENTS/.gitignore, schema, migrations, seed,
    design tokens, library/detail/manual CRUD, units/scaling/timer engines + tests.
    Gate: fresh migration, seed renders, typecheck, tests, build.
-2. **Scraping & DeepSeek import** — fetch guard + SSRF protection, JSON-LD first,
-   Readability fallback, AI JSON client with retry, image archiving, YouTube,
+2. **Scraping & DeepSeek import** — fetch guard + SSRF protection, Readability
+   text extraction, AI JSON client with retry, image archiving, YouTube,
    photo OCR, PDF text/scan import, editable import preview.
 3. **Unified UI, Cook Mode & Scaling** — final RecipeView, scale state, Danish
    unit display, live inline amounts, clickable timers, wake lock, check-offs,

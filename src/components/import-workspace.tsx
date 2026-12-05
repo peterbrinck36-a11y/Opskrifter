@@ -72,8 +72,6 @@ const TABS: Array<{
 ];
 
 const METHOD_KEYS: Record<ImportMeta["method"], TranslationKey> = {
-  "json-ld": "import.methodJsonLd",
-  "json-ld+ai": "import.methodJsonLdAi",
   "readability+ai": "import.methodReadabilityAi",
   "youtube-captions": "import.methodYoutubeCaptions",
   "youtube-description": "import.methodYoutubeDescription",

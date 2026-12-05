@@ -9,7 +9,6 @@ import {
   type RecipeInput,
   type RecipeModification,
 } from "@/lib/schemas/recipe";
-import type { JsonLdExtraction } from "@/lib/import/jsonld";
 import { normalizeDraft, type NormalizeDraftOptions } from "@/lib/import/normalize";
 import {
   CANONICAL_TAGS,
@@ -103,51 +102,6 @@ export async function extractRecipeFromText(
     schema: RecipeDraftSchema,
     maxTokens: options.maxTokens ?? 10_000,
     temperature: 0.15,
-    label: "recipe",
-  });
-
-  return normalizeDraft(raw, options);
-}
-
-export async function normalizeJsonLdWithAi(
-  extraction: JsonLdExtraction,
-  options: AiRecipeOptions = {},
-): Promise<RecipeDraft> {
-  const recipeInput = {
-    title: extraction.title,
-    description: extraction.description,
-    servings: extraction.servings,
-    prepTime: extraction.prepTime,
-    cookTime: extraction.cookTime,
-    totalTime: extraction.totalTime,
-    cuisine: extraction.cuisine,
-    category: extraction.category,
-    keywords: extraction.keywords,
-    suitableForDiet: extraction.suitableForDiet,
-    ingredients: extraction.ingredients,
-    instructions: extraction.steps,
-    nutrition: {
-      calories: extraction.calories,
-      protein: extraction.protein,
-      carbs: extraction.carbs,
-      fat: extraction.fat,
-    },
-  };
-
-  const prompt = [
-    "This is structured schema.org Recipe JSON-LD scraped from a recipe page.",
-    "Normalize it into the target recipe object without losing any ingredient or step.",
-    "Fix units and quantities carefully. Keep the original instruction wording unless it is malformed.",
-    "Do not invent content that is not present. Nutrition comes from the source, not an estimate.",
-    "",
-    JSON.stringify(recipeInput, null, 2),
-  ].join("\n");
-
-  const raw = await completeJson({
-    messages: [userMessage(prompt)],
-    schema: RecipeDraftSchema,
-    maxTokens: options.maxTokens ?? 10_000,
-    temperature: 0.1,
     label: "recipe",
   });
 

@@ -95,6 +95,12 @@ const en = {
   "recipe.total": "Total {time}",
   "recipe.edit": "Edit recipe",
   "recipe.saved": "Saved {date}",
+  "recipe.addPhoto": "Add photo",
+  "recipe.changePhoto": "Change photo",
+  "recipe.removePhoto": "Remove photo",
+  "recipe.removePhotoConfirm": "Remove this photo from the recipe?",
+  "recipe.uploadingPhoto": "Saving photo…",
+  "recipe.photoError": "The photo could not be saved. Try another image.",
   "recipe.version": "Version",
   "recipe.original": "Original",
   "recipe.viewOriginal": "View original",
@@ -317,7 +323,7 @@ const en = {
   "import.youtubeHint":
     "We try captions first, then fall back to the video description. DeepSeek turns it into structured steps.",
   "import.urlHint":
-    "We check the page's schema.org recipe data first, then fall back to readability + DeepSeek.",
+    "We read the page with Readability and let DeepSeek structure the recipe.",
   "import.readingPhoto": "Reading photo…",
   "import.readingPdf": "Reading PDF…",
   "import.extract": "Extract recipe",
@@ -361,8 +367,6 @@ const en = {
   "import.featureLayoutTitle": "One layout",
   "import.featureLayoutBody":
     "Imported recipes use the exact same page as hand-written ones.",
-  "import.methodJsonLd": "Schema.org recipe data",
-  "import.methodJsonLdAi": "Schema.org data, tidied by DeepSeek",
   "import.methodReadabilityAi": "Readability + DeepSeek",
   "import.methodYoutubeCaptions": "YouTube captions + DeepSeek",
   "import.methodYoutubeDescription": "YouTube description + DeepSeek",
@@ -565,6 +569,12 @@ const da: Record<TranslationKey, string> = {
   "recipe.total": "I alt {time}",
   "recipe.edit": "Redigér opskrift",
   "recipe.saved": "Gemt {date}",
+  "recipe.addPhoto": "Tilføj foto",
+  "recipe.changePhoto": "Skift foto",
+  "recipe.removePhoto": "Fjern foto",
+  "recipe.removePhotoConfirm": "Fjern dette foto fra opskriften?",
+  "recipe.uploadingPhoto": "Gemmer foto…",
+  "recipe.photoError": "Fotografiet kunne ikke gemmes. Prøv et andet billede.",
   "recipe.version": "Version",
   "recipe.original": "Original",
   "recipe.viewOriginal": "Se originalen",
@@ -788,7 +798,7 @@ const da: Record<TranslationKey, string> = {
   "import.youtubeHint":
     "Vi prøver undertekster først og falder derefter tilbage til videobeskrivelsen. DeepSeek laver det om til strukturerede trin.",
   "import.urlHint":
-    "Vi tjekker sidens schema.org-opskriftsdata først og falder derefter tilbage til readability + DeepSeek.",
+    "Vi læser siden med Readability og lader DeepSeek strukturere opskriften.",
   "import.readingPhoto": "Læser foto…",
   "import.readingPdf": "Læser PDF…",
   "import.extract": "Udtræk opskrift",
@@ -833,8 +843,6 @@ const da: Record<TranslationKey, string> = {
   "import.featureLayoutTitle": "Ét layout",
   "import.featureLayoutBody":
     "Importerede opskrifter bruger præcis samme side som håndskrevne.",
-  "import.methodJsonLd": "Schema.org-opskriftsdata",
-  "import.methodJsonLdAi": "Schema.org-data, ryddet op af DeepSeek",
   "import.methodReadabilityAi": "Readability + DeepSeek",
   "import.methodYoutubeCaptions": "YouTube-undertekster + DeepSeek",
   "import.methodYoutubeDescription": "YouTube-beskrivelse + DeepSeek",

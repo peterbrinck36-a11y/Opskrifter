@@ -409,7 +409,7 @@ export interface NormalizeDraftOptions {
 }
 
 /**
- * Coerce an AI/JSON-LD draft into the strict RecipeInput contract. Numeric
+ * Coerce an AI draft into the strict RecipeInput contract. Numeric
  * strings, string-only ingredient lines, string steps, tag arrays and US units
  * are all normalized before Zod validation.
  */

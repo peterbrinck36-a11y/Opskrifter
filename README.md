@@ -12,9 +12,8 @@ units always stay Danish (`g`, `dl`, `spsk`, `tsk`, `stk`, `°C`).
 
 - **One unified recipe layout.** Blog imports, photo OCR, PDF imports, YouTube imports, AI
   variants, and manual recipes all use the same cards, detail page, and Cook Mode.
-- **URL import.** JSON-LD (`schema.org/Recipe`) is read first; pages without it
-  fall back to Readability plus DeepSeek extraction. Scraped HTML is never stored
-  or rendered.
+- **URL import.** Readability extracts the page text and DeepSeek structures the
+  recipe. Scraped HTML is never stored or rendered.
 - **Blocked-site fallback.** If a site rejects direct fetches with Cloudflare or
   similar bot protection, the import retries in a sandboxed headless Chromium.
   If that also fails, a Wayback Machine snapshot is used with an explicit,
@@ -26,6 +25,9 @@ units always stay Danish (`g`, `dl`, `spsk`, `tsk`, `stk`, `°C`).
   description with an explicit warning.
 - **Local image archive.** Hero images are re-encoded to WebP (1600 px + 640 px
   thumbnail) and stored in `data/images`. Dead source links cannot break a recipe.
+- **One-click photo changes.** Add, replace, or remove a recipe's photo directly
+  on its page. Uploads are re-encoded to WebP and old files are cleaned up when
+  no linked variant still uses them.
 - **Danish kitchen units.** US imports are converted on ingest (`cups → dl`,
   `oz/lb → g`, `tbsp/tsp → spsk/tsk`, `°F → °C`). Amounts use fractions and a
   decimal comma (`2,4 dl`, `1½ tsk`).
@@ -162,10 +164,10 @@ belong in Git.
 Create a key at <https://platform.deepseek.com>. It is read only on the server.
 Never rename it to `NEXT_PUBLIC_*`.
 
-Without a key the vault still works for manual recipes, deterministic JSON-LD URL
-imports, browsing, scaling, Cook Mode, and timers. Photo OCR, YouTube extraction,
-Readability fallback, AI variants, fridge search, and enrichment return a clear
-`503 AI_NOT_CONFIGURED` error instead of failing silently.
+Without a key the vault still works for manual recipes, browsing, scaling, Cook
+Mode, and timers. URL imports, photo OCR, YouTube extraction, AI variants, fridge
+search, and enrichment return a clear `503 AI_NOT_CONFIGURED` error instead of
+failing silently.
 
 ## Docker Compose (local or any Docker host)
 
@@ -381,7 +383,7 @@ src/components/          RecipeCard, RecipeView, RecipeInteractive, forms, modal
 src/db/                  Drizzle schema, lazy SQLite, queries, seed, migrations
 src/lib/schemas/         Zod contracts (request/AI/domain single source of truth)
 src/lib/ai/              DeepSeek client, extraction, enrichment, modification, fridge
-src/lib/import/          SSRF-safe fetch, JSON-LD, Readability, images, URL/YouTube/photo
+src/lib/import/          SSRF-safe fetch, Readability, images, URL/YouTube/photo
 src/lib/                 Units, scaling, timers, step ingredients, auth, formatting,
                          i18n.ts/i18n-server.ts, theme.ts
 drizzle/                 Generated SQL migrations (copied into the image)

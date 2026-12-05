@@ -1,21 +1,12 @@
-import { isAiConfigured } from "@/lib/ai/client";
-import { extractRecipeFromText, normalizeJsonLdWithAi } from "@/lib/ai/recipe";
-import {
-  extractJsonLdRecipe,
-  findRecipeJsonLd,
-  jsonLdToDraftInput,
-} from "@/lib/import/jsonld";
+import { extractRecipeFromText } from "@/lib/ai/recipe";
 import { extractReadablePage } from "@/lib/import/html";
 import { archiveImageFromUrl, type ArchivedImage } from "@/lib/import/images";
-import { normalizeDraft } from "@/lib/import/normalize";
 import type { RecipeDraft } from "@/lib/schemas/recipe";
 import { ImportError } from "./errors";
 import { enrichDraftWithAi } from "./enrich-ai";
 import { fetchImportPage } from "./page";
 
 export type ImportMethod =
-  | "json-ld"
-  | "json-ld+ai"
   | "readability+ai"
   | "youtube-captions"
   | "youtube-description"
@@ -78,81 +69,7 @@ async function archiveWithWarning(
 export async function importRecipeFromUrl(input: string): Promise<UrlImportResult> {
   const page = await fetchImportPage(input);
   const meta = extractReadablePage(page.html, page.finalUrl);
-  const jsonLdNode = findRecipeJsonLd(page.html);
   const warnings: string[] = [...page.warnings];
-
-  if (jsonLdNode) {
-    const extraction = extractJsonLdRecipe(jsonLdNode, page.finalUrl);
-    if (extraction.ingredients.length === 0 && extraction.steps.length === 0) {
-      throw new ImportError(
-        "NO_RECIPE_FOUND",
-        "The page has recipe metadata but no ingredients or steps.",
-      );
-    }
-
-    const sourceName = safeSiteName(
-      meta.siteName ?? extraction.siteName,
-      page.finalUrl,
-    );
-    const fallbackTitle = extraction.title ?? meta.title;
-    const baseInput = jsonLdToDraftInput({
-      ...extraction,
-      title: extraction.title ?? meta.title,
-      description: extraction.description ?? meta.excerpt,
-    });
-
-    let draft: RecipeDraft;
-    let method: ImportMethod = "json-ld";
-
-    draft = normalizeDraft(baseInput, {
-      sourceType: "url",
-      sourceUrl: page.finalUrl,
-      sourceName,
-      fallbackTitle,
-      nutritionSource: "manual",
-    });
-
-    if (isAiConfigured()) {
-      try {
-        draft = await normalizeJsonLdWithAi(extraction, {
-          sourceType: "url",
-          sourceUrl: page.finalUrl,
-          sourceName,
-          fallbackTitle,
-          nutritionSource: extraction.calories ? "manual" : null,
-        });
-        method = "json-ld+ai";
-      } catch (error) {
-        warnings.push(
-          error instanceof Error
-            ? `AI normalization was skipped: ${error.message}`
-            : "AI normalization was skipped.",
-        );
-      }
-    }
-
-    const enriched = await enrichDraftWithAi(draft);
-    draft = enriched.draft;
-    if (enriched.warning) warnings.push(enriched.warning);
-
-    const image = await archiveWithWarning(
-      extraction.imageUrl ?? meta.meta.imageUrl,
-      warnings,
-      page.imageFallback,
-    );
-
-    return {
-      draft,
-      finalUrl: page.finalUrl,
-      meta: {
-        method,
-        sourceName,
-        imagePath: image?.imagePath ?? null,
-        imageThumbPath: image?.imageThumbPath ?? null,
-        warnings,
-      },
-    };
-  }
 
   if (meta.text.trim().length < 150) {
     throw new ImportError(
