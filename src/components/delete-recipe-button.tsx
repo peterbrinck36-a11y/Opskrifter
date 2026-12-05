@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Trash2, X } from "lucide-react";
 
@@ -73,7 +74,8 @@ export function DeleteRecipeButton({
         {t("delete.button")}
       </button>
 
-      {open ? (
+      {open
+        ? createPortal(
         <div
           className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink/45 p-4 backdrop-blur-sm dark:bg-black/60"
           role="presentation"
@@ -144,8 +146,10 @@ export function DeleteRecipeButton({
               </button>
             </div>
           </div>
-        </div>
-      ) : null}
+        </div>,
+        document.body,
+      )
+        : null}
     </>
   );
 }

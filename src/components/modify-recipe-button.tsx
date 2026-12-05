@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
@@ -164,7 +165,8 @@ export function ModifyRecipeButton({
         {t("modify.button")}
       </button>
 
-      {open ? (
+      {open
+        ? createPortal(
         <div
           className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/45 p-0 backdrop-blur-sm dark:bg-black/60 sm:items-center sm:p-6"
           role="presentation"
@@ -348,8 +350,10 @@ export function ModifyRecipeButton({
               ) : null}
             </div>
           </div>
-        </div>
-      ) : null}
+        </div>,
+        document.body,
+      )
+        : null}
     </>
   );
 }
