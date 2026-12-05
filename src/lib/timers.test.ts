@@ -21,6 +21,25 @@ describe("timer detection", () => {
     expect(timers[0]).toMatchObject({ seconds: 3600 });
   });
 
+  it("finds Danish durations", () => {
+    const timers = findTimers(
+      "Steg kødet i 5-8 minutter, og lad saucen simre i ca. 10 minutter.",
+    );
+    expect(timers).toHaveLength(2);
+    expect(timers[0]).toMatchObject({
+      text: "5-8 minutter",
+      seconds: 300,
+      maxSeconds: 480,
+    });
+    expect(timers[1]).toMatchObject({ text: "10 minutter", seconds: 600 });
+  });
+
+  it("finds Danish hours, minutes and seconds", () => {
+    expect(findTimers("Bag i 1 time.")[0].seconds).toBe(3600);
+    expect(findTimers("Hvil i 1 time 30 minutter.")[0].seconds).toBe(5400);
+    expect(findTimers("Kog i 30 sekunder.")[0].seconds).toBe(30);
+  });
+
   it("does not mistake oven temperatures for durations", () => {
     const timers = findTimers("Heat the oven to 400°F and bake for 20 minutes.");
     expect(timers).toHaveLength(1);

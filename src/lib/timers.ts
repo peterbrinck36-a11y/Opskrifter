@@ -15,12 +15,12 @@ export interface DetectedTimer {
 }
 
 const DURATION_PATTERN =
-  /\b(?:for\s+|about\s+|approx(?:imately)?\s+|at least\s+|around\s+)?(\d+(?:\.\d+)?)(?:\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?))?\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)(?:\s+(?:and\s+)?(\d+(?:\.\d+)?)\s*(minutes?|mins?|seconds?|secs?))?\b/gi;
+  /\b(?:for\s+|about\s+|approx(?:imately)?\s+|at least\s+|around\s+)?(\d+(?:\.\d+)?)(?:\s*(?:-|–|—|to|til)\s*(\d+(?:\.\d+)?))?\s*(seconds?|secs?|sekunder|sekund|minutes?|minutter|minut|mins?|hours?|hrs?|timer|time)(?:\s+(?:and\s+|og\s+)?(\d+(?:\.\d+)?)\s*(minutes?|minutter|minut|mins?|seconds?|secs?|sekunder|sekund))?\b/gi;
 
 function toSeconds(value: number, unit: string): number {
   const normalized = unit.toLowerCase();
-  if (normalized.startsWith("h")) return value * 3600;
-  if (normalized.startsWith("m")) return value * 60;
+  if (/^(?:hours?|hrs?|timer|time)$/.test(normalized)) return value * 3600;
+  if (/^(?:minutes?|mins?|minutter|minut)$/.test(normalized)) return value * 60;
   return value;
 }
 
