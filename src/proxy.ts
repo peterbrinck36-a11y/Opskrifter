@@ -39,11 +39,23 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  const login = request.nextUrl.clone();
-  login.pathname = "/login";
-  login.search = "";
-  login.searchParams.set("next", pathname + request.nextUrl.search);
-  return NextResponse.redirect(login);
+  const nextPath = `${pathname}${request.nextUrl.search}`;
+  const params = new URLSearchParams();
+  if (nextPath && nextPath !== "/") params.set("next", nextPath);
+  const location = params.size > 0 ? `/login?${params.toString()}` : "/login";
+
+  // Next's proxy runtime requires an absolute Location. Behind a reverse proxy
+  // the request URL is the internal container address, so prefer the headers
+  // set by the proxy and fall back to the direct request origin.
+  const proto =
+    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
+    request.nextUrl.protocol.replace(":", "");
+  const host =
+    request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+    request.headers.get("host") ||
+    request.nextUrl.host;
+
+  return NextResponse.redirect(new URL(location, `${proto}://${host}`), 307);
 }
 
 export const config = {

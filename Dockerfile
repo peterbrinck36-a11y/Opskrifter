@@ -37,7 +37,8 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0 \
-    DATA_DIR=/app/data
+    DATA_DIR=/app/data \
+    PLAYWRIGHT_BROWSERS_PATH=/app/.playwright
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates gosu \
@@ -53,6 +54,11 @@ COPY --from=builder --chown=nextjs:nodejs /app/drizzle ./drizzle
 # sharp's libvips shared libraries live in @img; copy them explicitly because
 # output file tracing can include the .node binary without its runtime DLLs/.so.
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/@img ./node_modules/@img
+# Chromium powers the fallback for sites that block plain HTTP requests. The
+# install script also pulls in the shared libraries it needs at runtime.
+RUN node node_modules/playwright/cli.js install --with-deps chromium \
+  && rm -rf /var/lib/apt/lists/* \
+  && chown -R nextjs:nodejs /app/.playwright
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 RUN mkdir -p /app/data/images \

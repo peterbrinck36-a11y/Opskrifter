@@ -11,6 +11,11 @@ import {
 } from "@/lib/schemas/recipe";
 import type { JsonLdExtraction } from "@/lib/import/jsonld";
 import { normalizeDraft, type NormalizeDraftOptions } from "@/lib/import/normalize";
+import {
+  CANONICAL_TAGS,
+  MAX_RECIPE_TAGS,
+  TAG_CATEGORY_ORDER,
+} from "@/lib/tags";
 
 import { completeJson } from "./client";
 
@@ -324,14 +329,22 @@ function draftContext(draft: RecipeDraft): string {
     .join("\n");
 }
 
+function tagVocabulary(): string {
+  return TAG_CATEGORY_ORDER.map((category) => {
+    return `- ${category}: ${CANONICAL_TAGS[category].join(", ")}`;
+  }).join("\n");
+}
+
 /** Generates structured tags, cuisine/meal metadata and per-serving macros. */
 export async function enrichRecipeWithAi(
   draft: RecipeDraft,
 ): Promise<RecipeEnrichment> {
   const prompt = [
     "Classify this recipe and estimate its nutrition. Do not rewrite the recipe.",
-    "Return 4–10 concise English tags covering cuisine, meal type, dietary flags (vegetarian, vegan, gluten-free, dairy-free) and useful method/keywords.",
-    "Tag categories: cuisine, meal, diet, method, other. Only claim a dietary flag when the ingredients support it.",
+    `Return at most ${MAX_RECIPE_TAGS} tags, and only tags from this fixed vocabulary:`,
+    tagVocabulary(),
+    "Never invent a tag. Do not use ingredients, difficulty, seasons, occasions or vague mood words as tags.",
+    "Only claim a dietary flag when the ingredients support it. Return an empty tag list if no controlled tag fits.",
     "Write cuisine and mealType in English. Difficulty is easy, medium or hard.",
     "Estimate prep, cook and total minutes in whole minutes when the source does not state them; use null if impossible.",
     "Estimate per-serving nutrition only from the listed ingredients and servings. Use null if a value is genuinely unknowable.",

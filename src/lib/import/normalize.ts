@@ -1,13 +1,12 @@
 import {
   DIFFICULTIES,
   RecipeInputSchema,
-  TAG_CATEGORIES,
   type Difficulty,
   type IngredientInput,
   type RecipeDraft,
-  type TagCategory,
   type TagInput,
 } from "@/lib/schemas/recipe";
+import { canonicalizeTag, normalizeTagList, MAX_RECIPE_TAGS } from "@/lib/tags";
 import {
   convertQuantity,
   convertTemperaturesInText,
@@ -289,88 +288,15 @@ export function parseNutritionNumber(value: unknown): number | null {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 }
 
-const CUISINE_WORDS = [
-  "italian",
-  "french",
-  "mexican",
-  "indian",
-  "thai",
-  "japanese",
-  "chinese",
-  "korean",
-  "greek",
-  "spanish",
-  "middle eastern",
-  "mediterranean",
-  "american",
-  "british",
-  "nordic",
-  "danish",
-  "asian",
-  "african",
-];
-
-const MEAL_WORDS = [
-  "breakfast",
-  "brunch",
-  "lunch",
-  "dinner",
-  "dessert",
-  "snack",
-  "side",
-  "starter",
-  "appetizer",
-  "drink",
-  "baking",
-];
-
-const DIET_WORDS = [
-  "vegetarian",
-  "vegan",
-  "gluten-free",
-  "gluten free",
-  "dairy-free",
-  "dairy free",
-  "pescatarian",
-  "low-carb",
-  "low carb",
-  "keto",
-  "healthy",
-];
-
-const METHOD_WORDS = [
-  "air fryer",
-  "slow cooker",
-  "instant pot",
-  "pressure cooker",
-  "grilled",
-  "baked",
-  "roasted",
-  "no-bake",
-  "one-pot",
-  "sheet pan",
-  "stovetop",
-];
-
-export function inferTagCategory(name: string): TagCategory {
-  const lower = name.toLowerCase();
-  if (CUISINE_WORDS.some((word) => lower.includes(word))) return "cuisine";
-  if (MEAL_WORDS.some((word) => lower.includes(word))) return "meal";
-  if (DIET_WORDS.some((word) => lower.includes(word))) return "diet";
-  if (METHOD_WORDS.some((word) => lower.includes(word))) return "method";
-  return "other";
-}
-
-function normalizeTagName(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const name = value.trim().replace(/^#/, "").replace(/\s+/g, " ").slice(0, 40);
-  return name || null;
-}
-
+/**
+ * Coerces source/AI tag values into the controlled vocabulary. Comma- or
+ * semicolon-separated strings are split first; every part is then canonicalized
+ * and anything outside the allowlist is dropped.
+ */
 export function normalizeTags(value: unknown): TagInput[] {
   if (!Array.isArray(value)) return [];
-  const seen = new Set<string>();
-  const output: TagInput[] = [];
+
+  const names: string[] = [];
   for (const entry of value) {
     const rawName =
       typeof entry === "string"
@@ -379,26 +305,12 @@ export function normalizeTags(value: unknown): TagInput[] {
           ? (entry as { name?: unknown }).name
           : null;
     if (typeof rawName !== "string") continue;
-    const rawCategory =
-      entry && typeof entry === "object"
-        ? (entry as { category?: unknown }).category
-        : null;
-    const category =
-      typeof rawCategory === "string" && TAG_CATEGORIES.includes(rawCategory as TagCategory)
-        ? (rawCategory as TagCategory)
-        : null;
-
     for (const part of rawName.split(/[,;]/)) {
-      const name = normalizeTagName(part);
-      if (!name) continue;
-      const key = name.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      output.push({ name, category: category ?? inferTagCategory(name) });
-      if (output.length >= 30) return output;
+      if (part.trim()) names.push(part);
     }
   }
-  return output;
+
+  return normalizeTagList(names, { max: MAX_RECIPE_TAGS });
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -569,13 +481,11 @@ export function normalizeDraft(raw: unknown, options: NormalizeDraftOptions = {}
 
   const tags = normalizeTags(record.tags);
   const cuisine = coerceText(record.cuisine, 80);
-  if (cuisine && !tags.some((tag) => tag.name.toLowerCase() === cuisine.toLowerCase())) {
-    tags.push({ name: cuisine, category: "cuisine" });
-  }
+  const cuisineTag = canonicalizeTag(cuisine);
+  if (cuisineTag) tags.push(cuisineTag);
   const mealType = coerceText(record.mealType, 80);
-  if (mealType && !tags.some((tag) => tag.name.toLowerCase() === mealType.toLowerCase())) {
-    tags.push({ name: mealType, category: "meal" });
-  }
+  const mealTag = canonicalizeTag(mealType);
+  if (mealTag) tags.push(mealTag);
 
   const difficulty: Difficulty | null =
     typeof record.difficulty === "string" &&

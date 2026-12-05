@@ -16,6 +16,7 @@ import {
   RecipeMetaPatchSchema,
   type RecipeInput,
 } from "../lib/schemas/recipe";
+import { canonicalizeTag, normalizeTagList } from "../lib/tags";
 import { findTimers } from "../lib/timers";
 import { getDb } from "./index";
 import {
@@ -64,17 +65,7 @@ export interface CreateRecipeOptions {
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 
 function dedupeTags(input: RecipeInput) {
-  const seen = new Set<string>();
-  const output: Array<{ name: string; category: TagRow["category"] }> = [];
-  for (const tag of input.tags) {
-    const name = tag.name.trim();
-    if (!name) continue;
-    const key = name.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    output.push({ name, category: tag.category });
-  }
-  return output;
+  return normalizeTagList(input.tags);
 }
 
 function normalizeInput(input: RecipeInput): RecipeInput {
@@ -237,7 +228,7 @@ export interface TagFacet {
 
 export function listTagFacets(): TagFacet[] {
   const db = getDb();
-  return db
+  const rows = db
     .select({
       name: tags.name,
       category: tags.category,
@@ -247,6 +238,28 @@ export function listTagFacets(): TagFacet[] {
     .groupBy(tags.name, tags.category)
     .orderBy(desc(count()), asc(tags.name))
     .all();
+
+  // Merge case/alias variants and drop anything already outside the vocabulary,
+  // so the home filters stay canonical even before a cleanup run.
+  const merged = new Map<string, TagFacet>();
+  for (const row of rows) {
+    const canonical = canonicalizeTag(row.name);
+    if (!canonical) continue;
+    const existing = merged.get(canonical.name);
+    if (existing) {
+      existing.total += row.total;
+    } else {
+      merged.set(canonical.name, {
+        name: canonical.name,
+        category: canonical.category,
+        total: row.total,
+      });
+    }
+  }
+
+  return [...merged.values()].sort(
+    (a, b) => b.total - a.total || a.name.localeCompare(b.name),
+  );
 }
 
 export function getRecipe(id: string): RecipeDetail | null {

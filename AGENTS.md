@@ -53,6 +53,7 @@ npm run dev          # local dev
 npm run db:generate  # regenerate SQL migration after schema change
 npm run db:migrate   # apply migrations to DATA_DIR/recipes.db
 npm run db:seed      # idempotent seed (3 sample recipes); --force resets
+npm run db:tags:cleanup  # canonicalize existing tags (dry-run; -- --apply writes)
 npm run typecheck    # tsc --noEmit
 npm run test         # vitest run
 npm run build        # production build (must not touch DB or AI)
@@ -68,8 +69,11 @@ src/components/             Shared UI (RecipeCard, RecipeView, RecipeInteractive
                             + I18nProvider, ThemeToggle, LocaleToggle, SiteHeader/Footer
 src/db/
   schema.ts                 Drizzle tables — persistence SSOT
-  index.ts                  Lazy SQLite singleton (WAL, FK, migrate-once)
+  index.ts                  Lazy SQLite singleton (WAL, FK, migrate-once,
+                            automatic one-time tag cleanup)
   recipes.ts                All recipe read/write queries
+  tag-cleanup.ts            Shared tag cleanup core (server + CLI)
+  cleanup-tags.ts           CLI dry-run/--apply wrapper around the core
   seed.ts                   Idempotent sample data
   migrate.ts                CLI migrator
 src/lib/
@@ -78,6 +82,7 @@ src/lib/
   scaling.ts                Serving scaling + display formatting
   timers.ts                 Duration detection in instruction text
   step-ingredients.ts       Ingredient mentions inside steps
+  tags.ts                   Controlled tag taxonomy + alias canonicalization
   recipe-form.ts            Pure form types/initializers (client-safe)
   format.ts                 Dates, minutes, servings, class names
   i18n.ts                   UI dictionary, `t`/`tCount`, locale + cookie constants
@@ -88,7 +93,8 @@ src/lib/
   ai/                       DeepSeek client + recipe extraction, enrichment,
                             modification, fridge ranking (server-only)
   import/                   SSRF-safe fetch, JSON-LD, Readability, normalize,
-                            image archiving, URL/YouTube/photo/PDF importers
+                            image archiving, URL/YouTube/photo/PDF importers,
+                            headless-browser + Wayback fallback for blocked sites
 drizzle/                    Generated SQL migrations (copied into Docker image)
 data/                       Runtime only, gitignored (SQLite + images)
 ```
@@ -97,9 +103,9 @@ Server-only boundaries: `src/db/**`, `src/lib/ai/**` + `src/lib/import/**`.
 Import them only from Server Components or route handlers.
 Client components may import `src/lib/schemas/**`, `src/lib/units.ts`,
 `src/lib/scaling.ts`, `src/lib/timers.ts`, `src/lib/step-ingredients.ts`,
-`src/lib/recipe-form.ts`, `src/lib/fridge.ts`, `src/lib/i18n.ts`,
-`src/lib/theme.ts` and `src/lib/format.ts`. Never import `i18n-server.ts` from a
-client component.
+`src/lib/tags.ts`, `src/lib/recipe-form.ts`, `src/lib/fridge.ts`,
+`src/lib/i18n.ts`, `src/lib/theme.ts` and `src/lib/format.ts`. Never import
+`i18n-server.ts` from a client component.
 
 ## 5. Data model
 
@@ -115,7 +121,9 @@ except `recipes.parent_recipe_id` (`set null`).
   unit, item, prep_note, raw_text, optional.
 - `steps` — recipe_id, position, group_name, instruction, timer_seconds (hint only).
 - `tags` — recipe_id, name, category (`cuisine|meal|diet|method|other`),
-  unique `(recipe_id, name)`.
+  unique `(recipe_id, name)`. Names must come from the controlled vocabulary in
+  `src/lib/tags.ts`; at most five per recipe. Ingredients, difficulty, seasons
+  and mood words are not tags.
 - `recipe_variants` — parent_recipe_id, recipe_id, label, ai_prompt, created_at.
 
 Variants are **full recipe copies** linked by `parent_recipe_id`; they render through
@@ -173,6 +181,8 @@ the same `RecipeView`. Saving a variant is one transaction.
 - Import enrichment is best-effort: only runs when tags/cuisine/meal/nutrition are
   missing, never overwrites source-provided nutrition, and turns failures into a
   preview warning instead of blocking the import.
+- Enrichment tags must come from the `src/lib/tags.ts` vocabulary, at most five;
+  the prompt lists the allowlist and any unknown AI tag is dropped before merge.
 - Modification returns a proposal only. The user must confirm **Save as Variant**;
   the server ignores any client-supplied `parentRecipeId` and links the copy to the
   original group inside one transaction.
@@ -196,6 +206,18 @@ the same `RecipeView`. Saving a variant is one transaction.
 - Timers: detect `15 minutes`, `25–30 mins`, `1 hour`; ranges use the lower bound.
 - Inline step amounts are computed client-side from the current scale/unit state,
   so they update live without a server round-trip.
+- Tags: `src/lib/tags.ts` is the only taxonomy. `canonicalizeTag` maps English
+  and Danish aliases (case, hyphen/space, singular/plural) to a fixed allowlist;
+  `normalizeTagList` dedupes, orders cuisine→meal→diet→method→dish type and caps
+  at five. Unknown values are dropped, never stored as `other`. Cards show at
+  most three; detail pages at most five; the home filter row shows the top eight
+  by usage with the rest behind a `More filters` disclosure.
+- Existing tags: `getDbState()` runs `cleanupRecipeTags()` once per process after
+  migrations, on first database access, only when recipes exist. It rewrites only
+  the `tags` table in a transaction when something changes and swallows/logs
+  failures so startup and health checks continue. The CLI
+  (`npm run db:tags:cleanup`) calls the same core with `apply: false` for dry-run
+  inspection, so it must open the DB with `skipTagCleanup: true`.
 
 ## 9. Deployment rules (Dockge)
 
@@ -298,6 +320,26 @@ Phase 5 complete (gate passed 2026-12-01):
   import, fridge, notes, AI dialog, login, error and 404 copy is localized;
   recipe content and AI output stay exactly as stored. Unit formatting stays
   Danish in both languages.
+- **Controlled tags (follow-up):** `src/db/tag-cleanup.ts` is the shared core.
+  `getDbState()` runs it automatically once per process after migrations and
+  before the first database access when recipes exist, rewriting only the
+  `tags` table in a transaction when rows change. The automatic pass needs only
+  the standalone runtime (no `src/`, `tsx`, or devDependencies) and catches/logs
+  failures so startup and `/api/health` keep working. The CLI
+  `npm run db:tags:cleanup` opens the DB with `skipTagCleanup: true`, prints the
+  dry-run, and creates `data/recipes.db.bak-before-tag-cleanup` before apply.
+  The local vault already has that backup from the earlier manual run.
+- **Blocked-site import fallback (post-Phase 5):** `fetchImportPage()` in
+  `src/lib/import/page.ts` tries a direct SSRF-safe fetch, then headless Chromium
+  through a local CONNECT/HTTP guard proxy (`browser.ts`, `guard-proxy.ts`) that
+  validates DNS once and blocks private addresses, then a Wayback Machine
+  snapshot (`archive.ts`) with a dated warning. Challenge detection lives in
+  `blocked.ts`; `SITE_BLOCKED` maps to 502. Playwright/Chromium is bundled in the
+  Docker runner under `/app/.playwright`; `IMPORT_BROWSER_DISABLED=1` skips the
+  browser. Live checks: gourministeriet.dk imported via Chromium with 14
+  ingredients/6 steps, and via archive-only with the 2026-07-16 warning. 101
+  Vitest tests in 17 files; typecheck, lint, and build pass. Docker build remains
+  unverified locally.
 - **Caveat:** Docker itself is not installed on the development machine, so
   `Dockerfile`/`compose.yaml` have not been built locally. Validate with
   `docker compose up -d --build` on the Dockge host.

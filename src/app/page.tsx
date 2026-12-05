@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Search, Sparkles } from "lucide-react";
+import { ChevronDown, Search, Sparkles } from "lucide-react";
 
 import { RecipeCard } from "@/components/recipe-card";
 import {
@@ -45,6 +45,19 @@ export default async function HomePage({ searchParams }: HomeProps) {
 
   const hasFilters = Boolean(q || tag);
   const allTagCount = facets.length;
+
+  // Keep the filter row deliberate: the eight most-used tags stay visible and
+  // the rest live behind a disclosure. An active tag is always promoted so a
+  // filter can never be hidden by its own row.
+  const PRIMARY_TAG_LIMIT = 8;
+  const activeFacet = tag ? facets.find((facet) => facet.name === tag) : undefined;
+  let primaryFacets = facets.slice(0, PRIMARY_TAG_LIMIT);
+  if (activeFacet && !primaryFacets.some((facet) => facet.name === activeFacet.name)) {
+    primaryFacets = [activeFacet, ...primaryFacets.slice(0, PRIMARY_TAG_LIMIT - 1)];
+  }
+  const extraFacets = facets.filter(
+    (facet) => !primaryFacets.some((primary) => primary.name === facet.name),
+  );
 
   return (
     <>
@@ -135,39 +148,77 @@ export default async function HomePage({ searchParams }: HomeProps) {
       <section className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
         {facets.length > 0 ? (
           <div
-            className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-3 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+            className="space-y-2"
             aria-label={t("home.filterByTag")}
             data-testid="tag-filters"
           >
-            <Link
-              href={q ? `/?q=${encodeURIComponent(q)}` : "/"}
-              className={cn(
-                chipClass,
-                "shrink-0 snap-start",
-                tag ? chipIdleClass : chipActiveClass,
-              )}
-              aria-current={tag ? undefined : "page"}
-            >
-              {t("home.allTags")}
-            </Link>
-            {facets.map((facet) => (
+            <div className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-3 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
               <Link
-                key={`${facet.category}-${facet.name}`}
-                href={`/?${new URLSearchParams({
-                  ...(q ? { q } : {}),
-                  tag: facet.name,
-                }).toString()}`}
+                href={q ? `/?q=${encodeURIComponent(q)}` : "/"}
                 className={cn(
                   chipClass,
                   "shrink-0 snap-start",
-                  tag === facet.name ? chipActiveClass : chipIdleClass,
+                  tag ? chipIdleClass : chipActiveClass,
                 )}
-                aria-current={tag === facet.name ? "page" : undefined}
+                aria-current={tag ? undefined : "page"}
               >
-                {facet.name}
-                <span className="text-[10px] opacity-60">{facet.total}</span>
+                {t("home.allTags")}
               </Link>
-            ))}
+              {primaryFacets.map((facet) => (
+                <Link
+                  key={`${facet.category}-${facet.name}`}
+                  href={`/?${new URLSearchParams({
+                    ...(q ? { q } : {}),
+                    tag: facet.name,
+                  }).toString()}`}
+                  className={cn(
+                    chipClass,
+                    "shrink-0 snap-start",
+                    tag === facet.name ? chipActiveClass : chipIdleClass,
+                  )}
+                  aria-current={tag === facet.name ? "page" : undefined}
+                  data-testid="tag-filter"
+                >
+                  {facet.name}
+                  <span className="text-[10px] opacity-60">{facet.total}</span>
+                </Link>
+              ))}
+            </div>
+
+            {extraFacets.length > 0 ? (
+              <details className="group">
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-full border border-line bg-paper-raised px-3 text-xs font-semibold text-ink-soft transition-colors hover:border-forest/40 hover:text-ink [&::-webkit-details-marker]:hidden">
+                  <ChevronDown
+                    className="size-3.5 transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
+                  {t("home.moreTags")}
+                  <span className="text-[10px] font-medium opacity-60">
+                    {extraFacets.length}
+                  </span>
+                </summary>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {extraFacets.map((facet) => (
+                    <Link
+                      key={`${facet.category}-${facet.name}`}
+                      href={`/?${new URLSearchParams({
+                        ...(q ? { q } : {}),
+                        tag: facet.name,
+                      }).toString()}`}
+                      className={cn(
+                        chipClass,
+                        tag === facet.name ? chipActiveClass : chipIdleClass,
+                      )}
+                      aria-current={tag === facet.name ? "page" : undefined}
+                      data-testid="tag-filter"
+                    >
+                      {facet.name}
+                      <span className="text-[10px] opacity-60">{facet.total}</span>
+                    </Link>
+                  ))}
+                </div>
+              </details>
+            ) : null}
           </div>
         ) : null}
 

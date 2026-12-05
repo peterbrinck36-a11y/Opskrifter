@@ -5,6 +5,7 @@ import { RecipeForm } from "@/components/recipe-form";
 import { numberText, type RecipeFormInitial } from "@/lib/recipe-form";
 import { getRecipe } from "@/db/recipes";
 import { getTranslator } from "@/lib/i18n-server";
+import { MAX_RECIPE_TAGS, normalizeTagList } from "@/lib/tags";
 
 export const dynamic = "force-dynamic";
 
@@ -56,8 +57,8 @@ export default async function EditRecipePage({
     fatG: numberText(recipe.fatG),
     nutritionSource: recipe.nutritionSource ?? "",
     parentRecipeId: recipe.parentRecipeId,
-    tags: recipe.tags.map((tag) => ({
-      key: tag.id,
+    tags: normalizeTagList(recipe.tags, { max: MAX_RECIPE_TAGS }).map((tag) => ({
+      key: tag.name,
       name: tag.name,
       category: tag.category,
     })),

@@ -1,5 +1,6 @@
 import { Agent, fetch } from "undici";
 
+import { looksLikeBotChallenge } from "./blocked";
 import { ImportError } from "./errors";
 import { assertPublicUrl, createSafeLookup } from "./ssrf";
 
@@ -7,9 +8,11 @@ const MAX_REDIRECTS = 5;
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
 
+export const BROWSER_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
 const BROWSER_HEADERS: Record<string, string> = {
-  "user-agent":
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  "user-agent": BROWSER_USER_AGENT,
   accept:
     "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
   "accept-language": "da-DK,da;q=0.9,en-US;q=0.8,en;q=0.7",
@@ -31,6 +34,7 @@ export interface SafeFetchOptions {
   headers?: Record<string, string>;
   contentTypes?: RegExp;
   allowMissingContentType?: boolean;
+  detectBlocked?: boolean;
 }
 
 export interface SafeFetchResult {
@@ -69,6 +73,32 @@ async function readBody(
   }
 
   return Buffer.concat(chunks);
+}
+
+async function readSnippet(
+  response: Awaited<ReturnType<typeof fetch>>,
+  maxBytes: number,
+): Promise<string> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+
+  try {
+    while (total < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      const remaining = maxBytes - total;
+      const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+      chunks.push(Buffer.from(slice));
+      total += slice.byteLength;
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 export async function safeFetch(
@@ -126,7 +156,20 @@ export async function safeFetch(
       }
 
       if (!response.ok) {
-        await response.body?.cancel();
+        let blocked = false;
+        if (options.detectBlocked) {
+          const snippet = await readSnippet(response, 64 * 1024);
+          blocked = looksLikeBotChallenge(response.status, snippet);
+        } else {
+          await response.body?.cancel();
+        }
+        if (blocked) {
+          throw new ImportError(
+            "SITE_BLOCKED",
+            "The site blocked the import request",
+            { status: response.status },
+          );
+        }
         throw new ImportError(
           "FETCH_FAILED",
           response.status === 404
@@ -151,6 +194,16 @@ export async function safeFetch(
       }
 
       const buffer = await readBody(response, maxBytes);
+      if (options.detectBlocked) {
+        const decoded = decodeBuffer(buffer, contentType);
+        if (looksLikeBotChallenge(response.status, decoded)) {
+          throw new ImportError(
+            "SITE_BLOCKED",
+            "The site blocked the import request",
+            { status: response.status },
+          );
+        }
+      }
       return {
         buffer,
         contentType,
@@ -191,6 +244,7 @@ export async function fetchHtml(
     accept:
       "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     headers: options.headers,
+    detectBlocked: true,
   });
   return {
     html: decodeBuffer(result.buffer, result.contentType),

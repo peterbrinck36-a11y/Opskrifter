@@ -74,7 +74,56 @@ export function isPublicIpAddress(address: string): boolean {
 }
 
 function normalizeHostname(hostname: string): string {
-  return hostname.trim().toLowerCase().replace(/\.$/, "");
+  return hostname
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.$/, "");
+}
+
+/**
+ * Resolves a hostname and rejects it unless every address is public. Callers
+ * that open their own socket must connect to one of the returned addresses
+ * (never look the name up again) so DNS rebinding cannot reach internal hosts.
+ */
+export async function resolvePublicAddresses(hostname: string): Promise<string[]> {
+  const normalized = normalizeHostname(hostname);
+  if (!normalized) {
+    throw new ImportError("INVALID_URL", "The URL is missing a hostname");
+  }
+  if (BLOCKED_HOSTNAMES.has(normalized)) {
+    throw new ImportError("BLOCKED_URL", "That host is not reachable from this server");
+  }
+  if (BLOCKED_HOST_SUFFIXES.some((suffix) => normalized.endsWith(suffix))) {
+    throw new ImportError("BLOCKED_URL", "That host is not reachable from this server");
+  }
+
+  if (isIP(normalized)) {
+    if (!isPublicIpAddress(normalized)) {
+      throw new ImportError("BLOCKED_URL", "Private and local addresses are not allowed");
+    }
+    return [normalized];
+  }
+
+  if (!normalized.includes(".")) {
+    throw new ImportError("BLOCKED_URL", "Single-label hostnames are not allowed");
+  }
+
+  let addresses: Array<{ address: string; family: number }>;
+  try {
+    addresses = await dns.promises.lookup(normalized, { all: true, verbatim: true });
+  } catch {
+    throw new ImportError("FETCH_FAILED", `Could not resolve ${normalized}`);
+  }
+
+  if (addresses.length === 0) {
+    throw new ImportError("FETCH_FAILED", `Could not resolve ${normalized}`);
+  }
+  if (addresses.some((entry) => !isPublicIpAddress(entry.address))) {
+    throw new ImportError("BLOCKED_URL", "That host resolves to a private address");
+  }
+
+  return addresses.map((entry) => entry.address);
 }
 
 export async function assertPublicUrl(input: string | URL): Promise<URL> {
@@ -92,42 +141,7 @@ export async function assertPublicUrl(input: string | URL): Promise<URL> {
     throw new ImportError("BLOCKED_URL", "URLs with credentials are not allowed");
   }
 
-  const hostname = normalizeHostname(url.hostname);
-  if (!hostname) {
-    throw new ImportError("INVALID_URL", "The URL is missing a hostname");
-  }
-  if (BLOCKED_HOSTNAMES.has(hostname)) {
-    throw new ImportError("BLOCKED_URL", "That host is not reachable from this server");
-  }
-  if (BLOCKED_HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix))) {
-    throw new ImportError("BLOCKED_URL", "That host is not reachable from this server");
-  }
-
-  if (isIP(hostname)) {
-    if (!isPublicIpAddress(hostname)) {
-      throw new ImportError("BLOCKED_URL", "Private and local addresses are not allowed");
-    }
-    return url;
-  }
-
-  if (!hostname.includes(".")) {
-    throw new ImportError("BLOCKED_URL", "Single-label hostnames are not allowed");
-  }
-
-  let addresses: Array<{ address: string; family: number }>;
-  try {
-    addresses = await dns.promises.lookup(hostname, { all: true, verbatim: true });
-  } catch {
-    throw new ImportError("FETCH_FAILED", `Could not resolve ${hostname}`);
-  }
-
-  if (addresses.length === 0) {
-    throw new ImportError("FETCH_FAILED", `Could not resolve ${hostname}`);
-  }
-  if (addresses.some((entry) => !isPublicIpAddress(entry.address))) {
-    throw new ImportError("BLOCKED_URL", "That host resolves to a private address");
-  }
-
+  await resolvePublicAddresses(url.hostname);
   return url;
 }
 

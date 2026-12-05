@@ -5,6 +5,7 @@ import type {
   SourceType,
   TagCategory,
 } from "@/lib/schemas/recipe";
+import { MAX_RECIPE_TAGS, normalizeTagList } from "@/lib/tags";
 
 export interface IngredientDraft {
   key: string;
@@ -141,7 +142,7 @@ export function draftToFormInitial(draft: RecipeDraft): RecipeFormInitial {
     fatG: numberText(draft.fatG),
     nutritionSource: draft.nutritionSource ?? "",
     parentRecipeId: draft.parentRecipeId ?? null,
-    tags: (draft.tags ?? []).map((tag) => ({
+    tags: normalizeTagList(draft.tags, { max: MAX_RECIPE_TAGS }).map((tag) => ({
       key: newRowKey(),
       name: tag.name,
       category: tag.category,

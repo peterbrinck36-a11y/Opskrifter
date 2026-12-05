@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { MAX_RECIPE_TAGS, normalizeTagList } from "@/lib/tags";
+
 /**
  * Domain contract for every recipe entering the system.
  *
@@ -175,7 +177,11 @@ export const RecipeInputSchema = z.object({
   fatG: nullableNumber(10_000),
   nutritionSource: z.enum(NUTRITION_SOURCES).nullable().default(null),
   parentRecipeId: z.uuid().nullable().default(null),
-  tags: z.array(TagInputSchema).max(30).default([]),
+  tags: z
+    .array(TagInputSchema)
+    .max(MAX_RECIPE_TAGS)
+    .default([])
+    .transform((tags) => normalizeTagList(tags, { max: MAX_RECIPE_TAGS })),
   ingredients: z
     .array(IngredientInputSchema)
     .min(1, "Add at least one ingredient")
@@ -227,7 +233,11 @@ export const RecipeMetaPatchSchema = z
  * cuisine/meal metadata or nutrition. Merged into the normalized draft.
  */
 export const RecipeEnrichmentSchema = z.object({
-  tags: z.array(TagInputSchema).max(30).default([]),
+  tags: z
+    .array(TagInputSchema)
+    .max(MAX_RECIPE_TAGS)
+    .default([])
+    .transform((tags) => normalizeTagList(tags, { max: MAX_RECIPE_TAGS })),
   cuisine: nullableText(80),
   mealType: nullableText(80),
   difficulty: z.enum(DIFFICULTIES).nullable().default(null),

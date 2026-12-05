@@ -27,6 +27,7 @@ import { cn, formatDateTime, formatMinutes, sourceTypeLabel } from "@/lib/format
 import { getTranslator } from "@/lib/i18n-server";
 import { imageUrl } from "@/lib/images";
 import { formatServings } from "@/lib/scaling";
+import { MAX_RECIPE_TAGS, selectDisplayTags } from "@/lib/tags";
 
 interface RecipeViewProps {
   recipe: RecipeDetail;
@@ -43,6 +44,7 @@ export async function RecipeView({ recipe }: RecipeViewProps) {
   const totalTime = formatMinutes(recipe.totalMinutes, locale);
   const prepTime = formatMinutes(recipe.prepMinutes, locale);
   const cookTime = formatMinutes(recipe.cookMinutes, locale);
+  const displayTags = selectDisplayTags(recipe.tags, MAX_RECIPE_TAGS);
 
   const macros = [
     { label: t("recipe.calories"), value: formatMacro(recipe.calories), unit: "kcal" },
@@ -134,13 +136,14 @@ export async function RecipeView({ recipe }: RecipeViewProps) {
             ) : null}
           </div>
 
-          {recipe.tags.length > 0 ? (
+          {displayTags.length > 0 ? (
             <div className="mt-4 flex flex-wrap gap-1.5">
-              {recipe.tags.map((tag) => (
+              {displayTags.map((tag) => (
                 <Link
-                  key={tag.id}
+                  key={tag.name}
                   href={`/?tag=${encodeURIComponent(tag.name)}`}
                   className={cn(chipClass, chipIdleClass, "bg-paper-raised")}
+                  data-testid="recipe-detail-tag"
                 >
                   {tag.name}
                 </Link>

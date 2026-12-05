@@ -6,6 +6,7 @@ import { cn, formatMinutes, sourceTypeLabel, truncate } from "@/lib/format";
 import { t, type Locale } from "@/lib/i18n";
 import { imageUrl } from "@/lib/images";
 import { formatServings } from "@/lib/scaling";
+import { selectDisplayTags } from "@/lib/tags";
 
 interface RecipeCardProps {
   recipe: RecipeSummary;
@@ -60,6 +61,7 @@ export function RecipeCard({
 }: RecipeCardProps) {
   const image = imageUrl(recipe.imageThumbPath ?? recipe.imagePath);
   const total = formatMinutes(recipe.totalMinutes, locale);
+  const displayTags = selectDisplayTags(recipe.tags);
 
   return (
     <article
@@ -117,21 +119,17 @@ export function RecipeCard({
             </span>
           </div>
 
-          {recipe.tags.length > 0 ? (
+          {displayTags.length > 0 ? (
             <div className="mt-4 flex flex-wrap gap-1.5">
-              {recipe.tags.slice(0, 3).map((tag) => (
+              {displayTags.map((tag) => (
                 <span
-                  key={tag.id}
+                  key={tag.name}
+                  data-testid="recipe-tag"
                   className="rounded-full bg-forest-soft/80 px-2.5 py-1 text-[11px] font-medium text-forest"
                 >
                   {tag.name}
                 </span>
               ))}
-              {recipe.tags.length > 3 ? (
-                <span className="rounded-full bg-paper-deep px-2.5 py-1 text-[11px] font-medium text-ink-faint">
-                  +{recipe.tags.length - 3}
-                </span>
-              ) : null}
             </div>
           ) : null}
         </div>

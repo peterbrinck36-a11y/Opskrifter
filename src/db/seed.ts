@@ -46,8 +46,7 @@ const SEEDS: SeedEntry[] = [
       tags: [
         { name: "Italian", category: "cuisine" },
         { name: "Dinner", category: "meal" },
-        { name: "One-pan", category: "method" },
-        { name: "Gluten-free", category: "diet" },
+        { name: "High-protein", category: "diet" },
       ],
       ingredients: [
         {
@@ -152,7 +151,7 @@ const SEEDS: SeedEntry[] = [
         { name: "Brunch", category: "meal" },
         { name: "Vegetarian", category: "diet" },
         { name: "Gluten-free", category: "diet" },
-        { name: "One-pan", category: "method" },
+        { name: "One-pot", category: "method" },
       ],
       ingredients: [
         { amountNumeric: 2, unit: "spsk", item: "olive oil" },

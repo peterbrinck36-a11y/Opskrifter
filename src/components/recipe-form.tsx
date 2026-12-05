@@ -21,12 +21,16 @@ import type { TranslationKey } from "@/lib/i18n";
 import {
   DIFFICULTIES,
   SOURCE_TYPES,
-  TAG_CATEGORIES,
   type Difficulty,
   type NutritionSource,
   type SourceType,
   type TagCategory,
 } from "@/lib/schemas/recipe";
+import {
+  CANONICAL_TAGS,
+  MAX_RECIPE_TAGS,
+  TAG_CATEGORY_ORDER,
+} from "@/lib/tags";
 import {
   emptyIngredient,
   emptyStep,
@@ -130,8 +134,6 @@ export function RecipeForm({
   const [ingredients, setIngredients] = useState(initial.ingredients);
   const [steps, setSteps] = useState(initial.steps);
   const [tags, setTags] = useState(initial.tags);
-  const [tagName, setTagName] = useState("");
-  const [tagCategory, setTagCategory] = useState<TagCategory>("other");
   const [error, setError] = useState<string | null>(null);
   const [issues, setIssues] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
@@ -159,20 +161,20 @@ export function RecipeForm({
     );
   }
 
-  function addTag() {
-    const name = tagName.trim();
-    if (!name) return;
-    if (
-      tags.some((tag) => tag.name.toLowerCase() === name.toLowerCase())
-    ) {
-      setTagName("");
-      return;
-    }
+  const selectedTagNames = new Set(tags.map((tag) => tag.name.toLowerCase()));
+  const tagsAtLimit = tags.length >= MAX_RECIPE_TAGS;
+
+  function addTag(name: string, category: TagCategory) {
+    if (tags.length >= MAX_RECIPE_TAGS) return;
+    if (selectedTagNames.has(name.toLowerCase())) return;
     setTags((previous) => [
       ...previous,
-      { key: newRowKey(), name, category: tagCategory },
+      { key: newRowKey(), name, category },
     ]);
-    setTagName("");
+  }
+
+  function removeTag(key: string) {
+    setTags((previous) => previous.filter((tag) => tag.key !== key));
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -846,10 +848,16 @@ export function RecipeForm({
       </section>
 
       <section className={`${panelClass} mt-5 p-5 sm:p-6`}>
-        <h2 className="font-display text-2xl text-ink">{t("form.tags")}</h2>
-        <p className={hintClass}>
-          {t("form.tagsHint")}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-2xl text-ink">{t("form.tags")}</h2>
+          <span className="text-xs font-medium text-ink-faint">
+            {t("form.tagsSelected", {
+              count: tags.length,
+              max: MAX_RECIPE_TAGS,
+            })}
+          </span>
+        </div>
+        <p className={hintClass}>{t("form.tagsHint")}</p>
 
         {tags.length > 0 ? (
           <div className="mt-3 flex flex-wrap gap-2">
@@ -858,21 +866,17 @@ export function RecipeForm({
                 key={tag.key}
                 className={cn(
                   chipClass,
-                  "border-line bg-paper text-ink-soft",
+                  "border-forest/30 bg-forest-soft/70 text-forest",
                 )}
               >
                 {tag.name}
-                <span className="text-[10px] uppercase tracking-wide text-ink-faint">
+                <span className="text-[10px] uppercase tracking-wide text-forest/70">
                   {t(TAG_CATEGORY_KEYS[tag.category])}
                 </span>
                 <button
                   type="button"
-                  onClick={() =>
-                    setTags((previous) =>
-                      previous.filter((item) => item.key !== tag.key),
-                    )
-                  }
-                  className="grid size-5 place-items-center rounded-full text-ink-faint hover:bg-paper-deep hover:text-ink"
+                  onClick={() => removeTag(tag.key)}
+                  className="grid size-5 place-items-center rounded-full text-forest/70 hover:bg-forest/10 hover:text-forest"
                   aria-label={t("form.removeTag", { name: tag.name })}
                 >
                   <X className="size-3" aria-hidden="true" />
@@ -882,54 +886,39 @@ export function RecipeForm({
           </div>
         ) : null}
 
-        <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_auto]">
-          <div>
-            <label htmlFor="tag-name" className="sr-only">
-              {t("form.tagNameLabel")}
-            </label>
-            <input
-              id="tag-name"
-              value={tagName}
-              onChange={(event) => setTagName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  addTag();
-                }
-              }}
-              className={inputClass}
-              placeholder={t("form.tagPlaceholder")}
-              maxLength={40}
-            />
-          </div>
-          <div>
-            <label htmlFor="tag-category" className="sr-only">
-              {t("form.tagCategoryLabel")}
-            </label>
-            <select
-              id="tag-category"
-              value={tagCategory}
-              onChange={(event) =>
-                setTagCategory(event.target.value as TagCategory)
-              }
-              className={selectClass}
-            >
-              {TAG_CATEGORIES.map((category) => (
-                <option key={category} value={category}>
+        <div className="mt-4 space-y-4">
+          {TAG_CATEGORY_ORDER.map((category) => {
+            const options = CANONICAL_TAGS[category].filter(
+              (name) => !selectedTagNames.has(name.toLowerCase()),
+            );
+            if (options.length === 0) return null;
+            return (
+              <fieldset key={category}>
+                <legend className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
                   {t(TAG_CATEGORY_KEYS[category])}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button
-            type="button"
-            onClick={addTag}
-            disabled={!tagName.trim()}
-            className={buttonStyles("secondary")}
-          >
-            <Plus className="size-4" aria-hidden="true" />
-            {t("form.addTag")}
-          </button>
+                </legend>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {options.map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => addTag(name, category)}
+                      disabled={tagsAtLimit}
+                      className={cn(
+                        chipClass,
+                        "min-h-11 border-line bg-paper text-ink-soft hover:border-forest/40 hover:text-ink",
+                        "disabled:cursor-not-allowed disabled:opacity-40",
+                      )}
+                      data-testid="tag-option"
+                    >
+                      <Plus className="size-3" aria-hidden="true" />
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            );
+          })}
         </div>
       </section>
 

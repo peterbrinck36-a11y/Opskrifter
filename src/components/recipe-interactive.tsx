@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  BellOff,
   ChefHat,
   Check,
   Lock,
@@ -65,6 +66,7 @@ interface ActiveTimer {
   totalSeconds: number;
   remaining: number;
   running: boolean;
+  alarmActive: boolean;
   stepNumber: number;
 }
 
@@ -199,22 +201,23 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
     }
   }, []);
 
-  const playChime = useCallback(() => {
+  const playAlarmMelody = useCallback(() => {
     const context = ensureAudio();
     if (!context) return;
     const now = context.currentTime;
-    [880, 1108.73, 1318.51].forEach((frequency, index) => {
+    const melody = [880, 1108.73, 1318.51, 1108.73, 987.77, 1318.51, 1760];
+    melody.forEach((frequency, index) => {
       const oscillator = context.createOscillator();
       const gain = context.createGain();
-      const start = now + index * 0.16;
+      const start = now + index * 0.18;
       oscillator.type = "sine";
       oscillator.frequency.value = frequency;
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.28);
+      gain.gain.exponentialRampToValueAtTime(0.16, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.3);
       oscillator.connect(gain).connect(context.destination);
       oscillator.start(start);
-      oscillator.stop(start + 0.3);
+      oscillator.stop(start + 0.32);
     });
   }, [ensureAudio]);
 
@@ -237,6 +240,7 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
           totalSeconds: timer.seconds,
           remaining: timer.seconds,
           running: true,
+          alarmActive: false,
           stepNumber,
         },
       ]);
@@ -245,6 +249,7 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
   );
 
   const toggleTimer = useCallback((id: string) => {
+    notifiedRef.current.delete(id);
     setTimers((current) =>
       current.map((timer) => {
         if (timer.id !== id) return timer;
@@ -253,6 +258,7 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
             ...timer,
             remaining: timer.totalSeconds,
             running: true,
+            alarmActive: false,
           };
         }
         return { ...timer, running: !timer.running };
@@ -261,22 +267,38 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
   }, []);
 
   const resetTimer = useCallback((id: string) => {
+    notifiedRef.current.delete(id);
     setTimers((current) =>
       current.map((timer) =>
         timer.id === id
-          ? { ...timer, remaining: timer.totalSeconds, running: false }
+          ? {
+              ...timer,
+              remaining: timer.totalSeconds,
+              running: false,
+              alarmActive: false,
+            }
           : timer,
       ),
     );
   }, []);
 
   const removeTimer = useCallback((id: string) => {
+    notifiedRef.current.delete(id);
     setTimers((current) => current.filter((timer) => timer.id !== id));
+  }, []);
+
+  const dismissTimer = useCallback((id: string) => {
+    setTimers((current) =>
+      current.map((timer) =>
+        timer.id === id ? { ...timer, alarmActive: false } : timer,
+      ),
+    );
   }, []);
 
   const hasRunningTimer = timers.some(
     (timer) => timer.running && timer.remaining > 0,
   );
+  const hasAlarm = timers.some((timer) => timer.alarmActive);
 
   useEffect(() => {
     if (!hasRunningTimer) return;
@@ -285,7 +307,12 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
         current.map((timer) => {
           if (!timer.running || timer.remaining <= 0) return timer;
           const remaining = Math.max(0, timer.remaining - 1);
-          return { ...timer, remaining, running: remaining > 0 };
+          return {
+            ...timer,
+            remaining,
+            running: remaining > 0,
+            alarmActive: remaining === 0 ? true : timer.alarmActive,
+          };
         }),
       );
     }, 1000);
@@ -293,10 +320,16 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
   }, [hasRunningTimer]);
 
   useEffect(() => {
+    if (!hasAlarm) return;
+    playAlarmMelody();
+    const interval = window.setInterval(playAlarmMelody, 2800);
+    return () => window.clearInterval(interval);
+  }, [hasAlarm, playAlarmMelody]);
+
+  useEffect(() => {
     for (const timer of timers) {
       if (timer.remaining !== 0 || notifiedRef.current.has(timer.id)) continue;
       notifiedRef.current.add(timer.id);
-      playChime();
       if (
         typeof window !== "undefined" &&
         "Notification" in window &&
@@ -312,7 +345,7 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
         }
       }
     }
-  }, [playChime, t, timers]);
+  }, [t, timers]);
 
   useEffect(() => {
     if (!cookMode) return;
@@ -625,6 +658,7 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
           onToggle={toggleTimer}
           onReset={resetTimer}
           onRemove={removeTimer}
+          onDismiss={dismissTimer}
           onOpenCook={() => setCookMode(true)}
         />
       ) : null}
@@ -667,6 +701,7 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
           onToggleTimer={toggleTimer}
           onResetTimer={resetTimer}
           onRemoveTimer={removeTimer}
+          onDismissTimer={dismissTimer}
           onStartTimer={startTimer}
           wakeStatus={wakeStatus}
         />
@@ -826,6 +861,7 @@ function CookMode({
   onToggleTimer,
   onResetTimer,
   onRemoveTimer,
+  onDismissTimer,
   onStartTimer,
   wakeStatus,
 }: {
@@ -846,6 +882,7 @@ function CookMode({
   onToggleTimer: (id: string) => void;
   onResetTimer: (id: string) => void;
   onRemoveTimer: (id: string) => void;
+  onDismissTimer: (id: string) => void;
   onStartTimer: (timer: DetectedTimer, stepNumber: number) => void;
   wakeStatus: WakeStatus;
 }) {
@@ -1053,6 +1090,7 @@ function CookMode({
           onToggle={onToggleTimer}
           onReset={onResetTimer}
           onRemove={onRemoveTimer}
+          onDismiss={onDismissTimer}
           cook
         />
       ) : (
@@ -1069,6 +1107,7 @@ function TimerDock({
   onToggle,
   onReset,
   onRemove,
+  onDismiss,
   onOpenCook,
   cook = false,
 }: {
@@ -1076,6 +1115,7 @@ function TimerDock({
   onToggle: (id: string) => void;
   onReset: (id: string) => void;
   onRemove: (id: string) => void;
+  onDismiss: (id: string) => void;
   onOpenCook?: () => void;
   cook?: boolean;
 }) {
@@ -1153,6 +1193,20 @@ function TimerDock({
             >
               <RotateCcw className="size-4" aria-hidden="true" />
             </button>
+            {timer.alarmActive ? (
+              <button
+                type="button"
+                onClick={() => onDismiss(timer.id)}
+                className={cn(
+                  "grid size-11 shrink-0 place-items-center rounded-full text-terracotta-deep transition-colors hover:bg-terracotta-soft",
+                  focusRing,
+                )}
+                aria-label={t("cook.dismissTimer")}
+                data-testid="timer-dismiss"
+              >
+                <BellOff className="size-4" aria-hidden="true" />
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => onRemove(timer.id)}

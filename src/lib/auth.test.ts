@@ -18,7 +18,7 @@ describe("shared-password sessions", () => {
   it("rejects a tampered signature", async () => {
     const token = await createSessionToken("secret");
     const [expiresAt, signature] = token.split(".");
-    const tampered = `${expiresAt}.${signature.slice(0, -1)}${signature.endsWith("A") ? "B" : "A"}`;
+    const tampered = `${expiresAt}.${signature.startsWith("A") ? "B" : "A"}${signature.slice(1)}`;
     await expect(verifySessionToken(tampered, "secret")).resolves.toBe(false);
   });
 

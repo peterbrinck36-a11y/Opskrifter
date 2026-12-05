@@ -68,6 +68,7 @@ const en = {
   "home.oneLayout": "One layout for every recipe",
   "home.filterByTag": "Filter by tag",
   "home.allTags": "All",
+  "home.moreTags": "More filters",
   "home.resultsFor": "Results for “{query}”",
   "home.filteredRecipes": "Filtered recipes",
   "home.recipeBox": "The recipe box",
@@ -139,6 +140,7 @@ const en = {
   "cook.timerHint":
     "Tap a highlighted time in any step to start a timer.",
   "cook.timerDone": "Timer done",
+  "cook.dismissTimer": "Dismiss alarm",
   "cook.timerStep": "Step {step} · {label}",
   "cook.pauseTimer": "Pause timer",
   "cook.startTimer": "Start timer",
@@ -238,7 +240,8 @@ const en = {
 
   "form.tags": "Tags",
   "form.tagsHint":
-    "Tags power the library filters. Categories are for organisation only.",
+    "Pick up to five tags from the controlled list. They power the library filters.",
+  "form.tagsSelected": "{count} of {max} selected",
   "form.tagNameLabel": "Tag name",
   "form.tagPlaceholder": "e.g. Vegetarian",
   "form.tagCategoryLabel": "Tag category",
@@ -248,7 +251,7 @@ const en = {
   "form.tagMeal": "Meal",
   "form.tagDiet": "Diet",
   "form.tagMethod": "Method",
-  "form.tagOther": "Other",
+  "form.tagOther": "Dish type",
 
   "form.notes": "Kitchen notes",
   "form.notesHint": "Tweaks, substitutions, or what to remember next time.",
@@ -535,6 +538,7 @@ const da: Record<TranslationKey, string> = {
   "home.oneLayout": "Ét layout til alle opskrifter",
   "home.filterByTag": "Filtrér efter tag",
   "home.allTags": "Alle",
+  "home.moreTags": "Flere filtre",
   "home.resultsFor": "Resultater for “{query}”",
   "home.filteredRecipes": "Filtrerede opskrifter",
   "home.recipeBox": "Opskriftsamlingen",
@@ -606,6 +610,7 @@ const da: Record<TranslationKey, string> = {
   "cook.timerHint":
     "Tryk på et fremhævet tidspunkt i et trin for at starte en timer.",
   "cook.timerDone": "Timer færdig",
+  "cook.dismissTimer": "Afbryd alarm",
   "cook.timerStep": "Trin {step} · {label}",
   "cook.pauseTimer": "Pause timer",
   "cook.startTimer": "Start timer",
@@ -706,7 +711,8 @@ const da: Record<TranslationKey, string> = {
 
   "form.tags": "Tags",
   "form.tagsHint":
-    "Tags styrer filtrene i samlingen. Kategorier er kun til organisering.",
+    "Vælg op til fem tags fra den faste liste. De styrer filtrene i samlingen.",
+  "form.tagsSelected": "{count} af {max} valgt",
   "form.tagNameLabel": "Tag-navn",
   "form.tagPlaceholder": "f.eks. Vegetarisk",
   "form.tagCategoryLabel": "Tag-kategori",
@@ -716,7 +722,7 @@ const da: Record<TranslationKey, string> = {
   "form.tagMeal": "Måltid",
   "form.tagDiet": "Kost",
   "form.tagMethod": "Metode",
-  "form.tagOther": "Andet",
+  "form.tagOther": "Rettype",
 
   "form.notes": "Køkkennoter",
   "form.notesHint": "Justeringer, erstatninger eller hvad du skal huske næste gang.",

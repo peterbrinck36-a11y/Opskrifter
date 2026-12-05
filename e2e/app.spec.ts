@@ -13,6 +13,25 @@ test("library search, filters, and layout", async ({ page }) => {
   await expectThreeSeedRecipes(page);
   await expectNoHorizontalOverflow(page);
 
+  const cardTags = page
+    .getByTestId("recipe-card")
+    .first()
+    .getByTestId("recipe-tag");
+  expect(await cardTags.count()).toBeLessThanOrEqual(3);
+  const cardTagNames = (await cardTags.allTextContents()).map((name) =>
+    name.trim().toLowerCase(),
+  );
+  expect(new Set(cardTagNames).size).toBe(cardTagNames.length);
+  await expect(
+    page.getByTestId("recipe-card").first().getByText(/^\+\d+$/),
+  ).toHaveCount(0);
+
+  const filterNames = (await page.getByTestId("tag-filter").allTextContents())
+    .map((name) => name.replace(/\d+$/, "").trim().toLowerCase())
+    .filter(Boolean);
+  expect(new Set(filterNames).size).toBe(filterNames.length);
+  expect(filterNames.join(" ")).not.toMatch(/\b(easy|creamy|chicken|autumn)\b/);
+
   await page.getByTestId("search-input").fill("chickpea");
   await page.getByTestId("search-input").press("Enter");
   await expect(page).toHaveURL(/q=chickpea/);
@@ -46,6 +65,13 @@ test("scaling, inline amounts, timers, and Cook Mode persistence", async ({
   await page.goto("/");
   await openTuscanChicken(page);
   await expectNoHorizontalOverflow(page);
+
+  const detailTags = page.getByTestId("recipe-detail-tag");
+  expect(await detailTags.count()).toBeLessThanOrEqual(5);
+  const detailTagNames = (await detailTags.allTextContents()).map((name) =>
+    name.trim().toLowerCase(),
+  );
+  expect(new Set(detailTagNames).size).toBe(detailTagNames.length);
 
   await page.getByTestId("scale-2").click();
   await expect(page.getByTestId("scale-current")).toContainText("2×");
@@ -119,10 +145,17 @@ test("create, edit, and delete a manual recipe", async ({ page }) => {
   await page
     .locator("#step-0-instruction")
     .fill("Boil the orzo for 9 minutes, then drain.");
+  await page
+    .getByTestId("tag-option")
+    .filter({ hasText: /^Pasta$/ })
+    .click();
   await page.getByRole("button", { name: "Save recipe" }).first().click();
 
   await expect(page).toHaveURL(/\/recipes\/[0-9a-f-]{36}$/);
   await expect(page.getByTestId("recipe-title")).toHaveText("E2E Lemon Orzo");
+  await expect(
+    page.getByTestId("recipe-detail-tag").filter({ hasText: "Pasta" }),
+  ).toBeVisible();
   await expect(page.getByTestId("step-timer").first()).toContainText(/9 min/);
   await expectNoHorizontalOverflow(page);
 

@@ -125,7 +125,7 @@ describe("normalizeDraft", () => {
     expect(draft.steps[1].instruction).toContain("10 large spsk");
   });
 
-  it("splits comma-combined tags into separate tags", () => {
+  it("splits comma-combined tags and keeps only controlled values", () => {
     const draft = normalizeDraft({
       title: "Tag test",
       ingredients: ["1 egg"],
@@ -135,7 +135,18 @@ describe("normalizeDraft", () => {
     expect((draft.tags ?? []).map((tag) => tag.name)).toEqual([
       "Dessert",
       "Snack",
-      "Afternoon tea",
+    ]);
+  });
+
+  it("drops arbitrary ingredient, difficulty and mood tags", () => {
+    const draft = normalizeDraft({
+      title: "Tag cleanup",
+      ingredients: ["1 egg"],
+      steps: ["Cook."],
+      tags: ["chicken", "easy", "creamy", "autumn", "vegetarian"],
+    });
+    expect(draft.tags).toEqual([
+      { name: "Vegetarian", category: "diet" },
     ]);
   });
 

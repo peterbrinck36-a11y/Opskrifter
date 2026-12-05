@@ -17,10 +17,14 @@ function passwordMatches(candidate: string, expected: string): boolean {
   return timingSafeEqual(candidateHash, expectedHash);
 }
 
+function relativeRedirect(location: string, status = 303): NextResponse {
+  return new NextResponse(null, { status, headers: { location } });
+}
+
 export async function POST(request: NextRequest) {
   const expectedPassword = process.env.APP_PASSWORD;
   if (!expectedPassword) {
-    return NextResponse.redirect(new URL("/", request.url), 303);
+    return relativeRedirect("/");
   }
 
   const form = await request.formData().catch(() => null);
@@ -28,15 +32,14 @@ export async function POST(request: NextRequest) {
   const next = safeNext(form?.get("next") ?? null);
 
   if (typeof password !== "string" || !passwordMatches(password, expectedPassword)) {
-    const failure = new URL("/login", request.url);
-    failure.searchParams.set("error", "1");
-    if (next !== "/") failure.searchParams.set("next", next);
-    return NextResponse.redirect(failure, 303);
+    const search = new URLSearchParams({ error: "1" });
+    if (next !== "/") search.set("next", next);
+    return relativeRedirect(`/login?${search.toString()}`);
   }
 
   const secret = process.env.SESSION_SECRET || expectedPassword;
   const token = await createSessionToken(secret, SESSION_TTL_SECONDS);
-  const response = NextResponse.redirect(new URL(next, request.url), 303);
+  const response = relativeRedirect(next);
   const secure =
     request.headers.get("x-forwarded-proto") === "https" ||
     new URL(request.url).protocol === "https:";

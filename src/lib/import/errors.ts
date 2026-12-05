@@ -2,6 +2,7 @@ export type ImportErrorCode =
   | "INVALID_URL"
   | "BLOCKED_URL"
   | "FETCH_FAILED"
+  | "SITE_BLOCKED"
   | "UNSUPPORTED_CONTENT"
   | "TOO_LARGE"
   | "NO_RECIPE_FOUND"
@@ -16,6 +17,7 @@ const STATUS: Record<ImportErrorCode, number> = {
   INVALID_URL: 400,
   BLOCKED_URL: 400,
   FETCH_FAILED: 502,
+  SITE_BLOCKED: 502,
   UNSUPPORTED_CONTENT: 415,
   TOO_LARGE: 413,
   NO_RECIPE_FOUND: 422,

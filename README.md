@@ -15,6 +15,10 @@ units always stay Danish (`g`, `dl`, `spsk`, `tsk`, `stk`, `°C`).
 - **URL import.** JSON-LD (`schema.org/Recipe`) is read first; pages without it
   fall back to Readability plus DeepSeek extraction. Scraped HTML is never stored
   or rendered.
+- **Blocked-site fallback.** If a site rejects direct fetches with Cloudflare or
+  similar bot protection, the import retries in a sandboxed headless Chromium.
+  If that also fails, a Wayback Machine snapshot is used with an explicit,
+  dated warning that the page may have changed.
 - **Photo & cookbook OCR.** Upload a JPEG, PNG, WebP, GIF, or AVIF photo and edit
   the extracted recipe before saving.
 - **PDF import.** Upload a cookbook or recipe PDF. Text PDFs are read directly; scanned pages are rendered and sent to DeepSeek vision. Up to 20 MB, 40 text pages, or 6 rendered scan pages.
@@ -40,6 +44,13 @@ units always stay Danish (`g`, `dl`, `spsk`, `tsk`, `stk`, `°C`).
 - **Auto-tags & macros.** Imported recipes are enriched with tags, cuisine, meal
   type, times, and per-serving nutrition when those fields are missing. AI macros
   are visibly marked as AI-estimated; source-provided nutrition wins.
+- **Controlled tags.** Every recipe carries at most five tags from a fixed
+  cuisine / meal / diet / method / dish-type vocabulary (`src/lib/tags.ts`).
+  Aliases such as `aftensmad`, `glutenfri` or `one pan` collapse into their
+  canonical English tag; ingredients, difficulty, seasons and mood words are
+  dropped instead of becoming filters. Cards show three tags, detail pages five,
+  and the home filter row shows the eight most-used tags plus a compact
+  **More filters** disclosure.
 - **Light & dark theme.** A warm paper theme and a warm charcoal/forest dark theme.
   The Sun/Moon toggle in the header remembers your choice; first visits follow
   your operating system preference.
@@ -88,6 +99,13 @@ numbers stay Danish in both languages (`2,4 dl`, `180 °C`, `spsk`).
 
 Requirements: Node.js 22+ and npm.
 
+The blocked-site fallback uses Playwright's Chromium. Install it once for local
+development; the Docker image installs it automatically:
+
+```bash
+npx playwright install chromium
+```
+
 ```bash
 git clone https://github.com/peterbrinck36-a11y/Opskrifter.git
 cd Opskrifter
@@ -113,6 +131,28 @@ npm run dev
 
 Open <http://localhost:3000>. The seed is idempotent; `npm run db:seed -- --force`
 deletes all recipes and reseeds the three samples.
+
+Existing tag rows are canonicalized automatically on the first database access
+after a deploy or restart when the vault has recipes. This runs inside the
+standalone server after migrations, needs no `src/`, `tsx`, or dev dependency,
+and is idempotent: a second access finds nothing to change. The automatic pass is intentionally
+destructive only for tag rows — it rewrites only `tags` and never touches
+recipes, ingredients, steps, images, notes, variants, or auth. If cleanup fails,
+the server logs the error and keeps the existing tags so health and startup are
+not blocked.
+
+The CLI remains available for dry-run inspection and manual cleanup:
+
+```bash
+npm run db:tags:cleanup
+npm run db:tags:cleanup -- --apply
+```
+
+The dry-run prints each recipe's before/after tags and the dropped values without
+writing. The apply run creates `data/recipes.db.bak-before-tag-cleanup` before
+rewriting the `tags` table in one transaction, and keeps an existing backup
+rather than overwriting it. A backup from the earlier local cleanup already
+exists at that path.
 
 `data/` and `.env.local` are gitignored. Your personal recipes and API key never
 belong in Git.
@@ -143,6 +183,8 @@ The container:
 - runs the Next.js standalone server on port `3000`;
 - persists `./data` to `/app/data` (SQLite + images);
 - builds native modules (`better-sqlite3`, `sharp`) in the build stages only;
+- ships headless Chromium (a few hundred MB) for sites that block plain HTTP
+  imports;
 - starts as root just long enough to fix ownership of the bind mount, then drops
   to the unprivileged `nextjs` user;
 - includes a Docker `HEALTHCHECK` against `/api/health`.
@@ -277,6 +319,7 @@ images stay in `./data`.
 | `PORT` | No | HTTP port. Default `3000`. |
 | `APP_PASSWORD` | No | Enables the shared-password login wall when non-empty. |
 | `SESSION_SECRET` | Recommended with auth | HMAC secret for the 30-day session cookie. Falls back to `APP_PASSWORD`. |
+| `IMPORT_BROWSER_DISABLED` | No | Set to `1` to skip the headless-Chromium fallback and go straight to the archived-copy fallback. |
 
 Do not commit `.env`, `.env.local`, or `data/`.
 
@@ -370,6 +413,11 @@ data/                    Runtime data, gitignored
 - **YouTube captions are not always available.** YouTube often returns empty
   auto-generated caption bodies. The importer then uses the description and shows
   a warning in the preview.
+- **Blocked sites use more resources.** The container includes Chromium, so the
+  image is larger and a browser import uses more memory and time than a normal
+  fetch. Set `IMPORT_BROWSER_DISABLED=1` to skip it. The archived-copy fallback
+  can return an outdated page; the import preview shows the snapshot date and
+  asks you to review it.
 - **AI nutrition is an estimate.** It is labeled AI-estimated and can be edited.
 - **Single-user by design.** There are no accounts, sharing, or per-user data
   isolation.
