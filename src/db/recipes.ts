@@ -117,6 +117,7 @@ function insertChildren(tx: Tx, recipeId: string, input: RecipeInput): void {
           prepNote: ingredient.prepNote,
           rawText: composeRawText(ingredient),
           optional: ingredient.optional,
+          amountEstimated: ingredient.amountEstimated,
         })),
       )
       .run();
@@ -407,6 +408,7 @@ export function recipeToInput(recipe: RecipeDetail): RecipeInput {
       groupName: ingredient.groupName,
       rawText: ingredient.rawText,
       optional: ingredient.optional,
+      amountEstimated: ingredient.amountEstimated,
     })),
     steps: recipe.steps.map((step) => ({
       instruction: step.instruction,

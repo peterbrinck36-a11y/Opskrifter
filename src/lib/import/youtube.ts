@@ -1,4 +1,4 @@
-import { extractRecipeFromYoutube } from "@/lib/ai/recipe";
+import { extractRecipeFromYoutube, estimateMissingAmounts } from "@/lib/ai/recipe";
 import { archiveImageFromUrl, type ArchivedImage } from "@/lib/import/images";
 import type { ImportMeta, ImportMethod } from "@/lib/import/url";
 import type { RecipeDraft } from "@/lib/schemas/recipe";
@@ -322,7 +322,7 @@ export async function importRecipeFromYoutube(input: string): Promise<YoutubeImp
     );
   }
 
-  const draft = await extractRecipeFromYoutube(
+  const extracted = await extractRecipeFromYoutube(
     {
       title,
       channel,
@@ -339,6 +339,23 @@ export async function importRecipeFromYoutube(input: string): Promise<YoutubeImp
       nutritionSource: "ai",
     },
   );
+
+  // Spoken recipes rarely quantify everything; suggest the gaps so the recipe
+  // is usable, and mark every suggestion as an estimate.
+  let draft = extracted;
+  try {
+    const estimation = await estimateMissingAmounts(extracted);
+    draft = estimation.draft;
+    if (estimation.estimated > 0) {
+      warnings.push(
+        `The video did not state every amount; ${estimation.estimated} ${
+          estimation.estimated === 1 ? "amount was" : "amounts were"
+        } estimated by AI and marked "ca."`,
+      );
+    }
+  } catch {
+    warnings.push("The missing amounts could not be estimated.");
+  }
 
   const enriched = await enrichDraftWithAi(draft);
   if (enriched.warning) warnings.push(enriched.warning);

@@ -162,6 +162,11 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
     [recipe.ingredients],
   );
 
+  const hasEstimatedAmounts = useMemo(
+    () => recipe.ingredients.some((ingredient) => ingredient.amountEstimated),
+    [recipe.ingredients],
+  );
+
   const stepGroups = useMemo(
     () => groupItems(recipe.steps, (step) => step.groupName ?? ""),
     [recipe.steps],
@@ -577,6 +582,11 @@ export function RecipeInteractive({ recipe, extras }: RecipeInteractiveProps) {
                   </ul>
                 </div>
               ))}
+              {hasEstimatedAmounts ? (
+                <p className="mt-3 text-xs leading-snug text-ink-faint" data-testid="estimated-legend">
+                  {t("view.amountsEstimated")}
+                </p>
+              ) : null}
             </div>
           </section>
 

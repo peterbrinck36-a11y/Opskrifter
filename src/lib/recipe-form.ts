@@ -16,6 +16,8 @@ export interface IngredientDraft {
   prepNote: string;
   groupName: string;
   optional: boolean;
+  /** AI estimated this amount; cleared as soon as a human types one. */
+  amountEstimated: boolean;
 }
 
 export interface StepDraft {
@@ -76,6 +78,7 @@ export function emptyIngredient(): IngredientDraft {
     prepNote: "",
     groupName: "",
     optional: false,
+    amountEstimated: false,
   };
 }
 
@@ -156,6 +159,7 @@ export function draftToFormInitial(draft: RecipeDraft): RecipeFormInitial {
       prepNote: ingredient.prepNote ?? "",
       groupName: ingredient.groupName ?? "",
       optional: ingredient.optional,
+      amountEstimated: ingredient.amountEstimated,
     })),
     steps: draft.steps.map((step) => ({
       key: newRowKey(),

@@ -39,6 +39,7 @@ describe("draftToFormInitial", () => {
           groupName: null,
           rawText: null,
           optional: false,
+          amountEstimated: true,
         },
       ],
       steps: [{ instruction: "Simmer.", groupName: null, timerSeconds: null }],
@@ -52,6 +53,7 @@ describe("draftToFormInitial", () => {
       amount: "2,5",
       unit: "dl",
       item: "cream",
+      amountEstimated: true,
     });
     expect(initial.tags[0]).toMatchObject({ name: "Dinner", category: "meal" });
     expect(initial.steps[0].instruction).toBe("Simmer.");

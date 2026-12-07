@@ -240,6 +240,7 @@ export function ingredientFromLine(line: string): IngredientInput {
     groupName: null,
     rawText: parsed.rawText,
     optional: /\boptional\b/i.test(line),
+    amountEstimated: false,
   });
 }
 
@@ -369,6 +370,7 @@ function normalizeIngredientEntry(entry: unknown): IngredientInput | null {
     groupName,
     rawText: coerceText(record.rawText ?? record.raw, 500),
     optional: record.optional === true,
+    amountEstimated: amount !== null && record.amountEstimated === true,
   });
 }
 

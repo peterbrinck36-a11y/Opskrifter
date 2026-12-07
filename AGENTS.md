@@ -145,7 +145,8 @@ except `recipes.parent_recipe_id` (`set null`).
   rating (1–5), calories/protein_g/carbs_g/fat_g, nutrition_source (`ai|manual`),
   parent_recipe_id, created_at, updated_at.
 - `ingredients` — recipe_id, position, group_name, amount_numeric, amount_max,
-  unit, item, prep_note, raw_text, optional.
+  unit, item, prep_note, raw_text, optional, amount_estimated (AI suggested the
+  amount because the source never stated one; shown as `ca.`).
 - `steps` — recipe_id, position, group_name, instruction, timer_seconds (hint only).
 - `tags` — recipe_id, name, category (`cuisine|meal|diet|method|other`),
   unique `(recipe_id, name)`. Names must come from the controlled vocabulary in
@@ -210,6 +211,14 @@ the same `RecipeView`. Saving a variant is one transaction.
   preview warning instead of blocking the import.
 - Enrichment tags must come from the `src/lib/tags.ts` vocabulary, at most five;
   the prompt lists the allowlist and any unknown AI tag is dropped before merge.
+- YouTube amount estimation: spoken recipes often quantify nothing, so after
+  extraction `estimateMissingAmounts()` asks for one amount per unquantified
+  ingredient. It is a suggestion only — `applyAmountEstimates()` accepts an
+  answer only for an ingredient without an amount, only for a unit in the
+  `src/lib/units.ts` registry, only within 0–10 000, and only as a whole count
+  when unitless. Accepted amounts are converted to Danish units and flagged
+  `amountEstimated`, which renders as `ca.` plus a legend; a human typing an
+  amount in the edit form clears the flag for that row.
 - Modification returns a proposal only. The user must confirm **Save as Variant**;
   the server ignores any client-supplied `parentRecipeId` and links the copy to the
   original group inside one transaction.
@@ -413,6 +422,23 @@ Phase 5 complete (gate passed 2026-12-01):
   two. 107 Vitest tests in 17 files; typecheck, lint, and build pass; a live
   `/api/import/youtube` call returned `method: "youtube-captions"` with no
   warnings.
+- **YouTube amount estimation (post-Phase 5):** the reported gap was a real
+  one — a video whose description lists bare ingredients and whose host measures
+  by eye ("lidt smør", "sådan cirka"). The extractor correctly returned nulls, so
+  the fix is a second pass: `estimateMissingAmounts()` (label `amount estimate`,
+  `reasoning_effort: low` by default, 2 000 tokens) proposes one amount per gap,
+  and `src/lib/import/estimate-amounts.ts` decides what survives (see §7). The
+  flag lives in `ingredients.amount_estimated` (migration
+  `0001_curvy_rattler`), survives `recipeToInput`/variant copies, and is cleared
+  per row when a human edits the amount in the form. `formatIngredientAmount()`
+  prefixes `ca.`, the ingredients panel shows the `view.amountsEstimated` legend
+  when any row is estimated, and the import preview warns
+  `N amounts were estimated by AI`. Verified: 116 Vitest tests in 18 files,
+  typecheck, lint; the working tree builds in Docker (`docker build -t
+  opskrifter:local-test .`), the migration adds the column on a fresh bind mount,
+  and a live `importRecipeFromYoutube` on the reported video returned 7 estimated
+  amounts with one warning. Editing 200 → 250 in the browser cleared that row's
+  `ca.` while the untouched row kept it.
 - Project tree is committed and in sync with `origin/main`; `data/`,
   `.e2e-data/`, `.env*` stay ignored.
 

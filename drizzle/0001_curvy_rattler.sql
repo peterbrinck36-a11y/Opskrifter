@@ -1,0 +1,1 @@
+ALTER TABLE `ingredients` ADD `amount_estimated` integer DEFAULT false NOT NULL;

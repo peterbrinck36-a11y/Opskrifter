@@ -103,6 +103,12 @@ export const IngredientInputSchema = z
       .default(null)
       .transform((value) => (value ? value : null)),
     optional: z.boolean().default(false),
+    /**
+     * True when the amount was suggested by AI because the source never stated
+     * one (common for spoken YouTube recipes). Displayed as `ca.` and cleared
+     * as soon as a human types a real amount.
+     */
+    amountEstimated: z.boolean().default(false),
   })
   .superRefine((value, ctx) => {
     if (
@@ -251,6 +257,26 @@ export const RecipeEnrichmentSchema = z.object({
 });
 
 export type RecipeEnrichment = z.infer<typeof RecipeEnrichmentSchema>;
+
+/**
+ * Amounts suggested for ingredients whose quantity the source never states,
+ * keyed by the ingredient's position in the draft.
+ */
+export const RecipeAmountEstimatesSchema = z.object({
+  amounts: z
+    .array(
+      z.object({
+        index: z.number().int().min(0).max(199),
+        amountNumeric: z.number().finite().positive().max(10_000),
+        amountMax: z.number().finite().positive().max(10_000).nullable().default(null),
+        unit: nullableText(40),
+      }),
+    )
+    .max(200)
+    .default([]),
+});
+
+export type RecipeAmountEstimates = z.infer<typeof RecipeAmountEstimatesSchema>;
 
 /**
  * Full modified recipe plus a human-readable change list for the review step.

@@ -97,6 +97,21 @@ describe("normalizeDraft", () => {
     expect(draft.sourceUrl).toBe("https://example.com/pasta");
   });
 
+  it("keeps an AI estimate flag only on amounts that exist", () => {
+    const draft = normalizeDraft({
+      title: "Banana bread",
+      ingredients: [
+        { item: "smør", amountNumeric: "100", unit: "g", amountEstimated: true },
+        { item: "salt", amountNumeric: null, amountEstimated: true },
+        "1 egg",
+      ],
+      steps: ["Bake."],
+    });
+    expect(draft.ingredients[0].amountEstimated).toBe(true);
+    expect(draft.ingredients[1].amountEstimated).toBe(false);
+    expect(draft.ingredients[2].amountEstimated).toBe(false);
+  });
+
   it("normalizes oven temperatures to Danish °C", () => {
     const draft = normalizeDraft({
       title: "Cake",

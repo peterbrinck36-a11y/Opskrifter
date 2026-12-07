@@ -128,6 +128,8 @@ const en = {
   "view.apply": "Apply",
   "view.scaleError": "Enter a scale between {min} and {max}.",
   "view.optional": "optional",
+  "view.amountsEstimated":
+    "ca. means the source never stated that amount; AI estimated it.",
   "view.methodHint":
     "Tap a time to start a timer. Amounts update with the scale.",
   "view.cookMode": "Cook Mode",
@@ -602,6 +604,8 @@ const da: Record<TranslationKey, string> = {
   "view.apply": "Anvend",
   "view.scaleError": "Indtast en skalering mellem {min} og {max}.",
   "view.optional": "valgfri",
+  "view.amountsEstimated":
+    "ca. betyder, at kilden ikke angav mængden; den er estimeret af AI.",
   "view.methodHint":
     "Tryk på et tidspunkt for at starte en timer. Mængderne opdateres med skaleringen.",
   "view.cookMode": "Madlavningstilstand",

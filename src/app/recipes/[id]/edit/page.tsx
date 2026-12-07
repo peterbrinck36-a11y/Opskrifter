@@ -71,6 +71,7 @@ export default async function EditRecipePage({
       prepNote: ingredient.prepNote ?? "",
       groupName: ingredient.groupName ?? "",
       optional: ingredient.optional,
+      amountEstimated: ingredient.amountEstimated,
     })),
     steps: recipe.steps.map((step) => ({
       key: step.id,

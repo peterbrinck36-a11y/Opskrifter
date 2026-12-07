@@ -80,6 +80,9 @@ export const ingredients = sqliteTable(
     optional: integer("optional", { mode: "boolean" })
       .notNull()
       .default(false),
+    amountEstimated: integer("amount_estimated", { mode: "boolean" })
+      .notNull()
+      .default(false),
   },
   (table) => [index("ingredients_recipe_idx").on(table.recipeId)],
 );

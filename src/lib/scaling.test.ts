@@ -47,6 +47,38 @@ describe("scaling", () => {
     ).toBe("500 g");
   });
 
+  it("marks AI-estimated amounts with ca.", () => {
+    expect(
+      formatIngredientAmount({
+        amountNumeric: 100,
+        amountMax: null,
+        unit: "g",
+        item: "smør",
+        amountEstimated: true,
+      }).text,
+    ).toBe("ca. 100 g");
+
+    expect(
+      formatIngredientAmount({
+        amountNumeric: 100,
+        amountMax: null,
+        unit: "g",
+        item: "smør",
+        amountEstimated: true,
+      }, { scale: 2 }).text,
+    ).toBe("ca. 200 g");
+
+    expect(
+      formatIngredientAmount({
+        amountNumeric: 100,
+        amountMax: null,
+        unit: "g",
+        item: "smør",
+        amountEstimated: false,
+      }).text,
+    ).toBe("100 g");
+  });
+
   it("handles amounts without units and to-taste ingredients", () => {
     expect(
       formatIngredientAmount({

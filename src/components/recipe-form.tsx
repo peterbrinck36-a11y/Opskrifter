@@ -146,9 +146,13 @@ export function RecipeForm({
   }
 
   function updateIngredient(index: number, patch: Partial<IngredientDraft>) {
+    // A human typing an amount makes it sourced, not estimated.
+    const edited = "amount" in patch || "amountMax" in patch;
     setIngredients((previous) =>
       previous.map((row, rowIndex) =>
-        rowIndex === index ? { ...row, ...patch } : row,
+        rowIndex === index
+          ? { ...row, ...patch, ...(edited ? { amountEstimated: false } : {}) }
+          : row,
       ),
     );
   }
@@ -192,6 +196,7 @@ export function RecipeForm({
         groupName: textOrNull(ingredient.groupName),
         rawText: null,
         optional: ingredient.optional,
+        amountEstimated: ingredient.amountEstimated,
       }))
       .filter((ingredient) => ingredient.item.length > 0);
 

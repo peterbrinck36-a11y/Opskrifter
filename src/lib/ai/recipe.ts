@@ -1,6 +1,7 @@
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 
 import {
+  RecipeAmountEstimatesSchema,
   RecipeDraftSchema,
   RecipeEnrichmentSchema,
   RecipeModificationSchema,
@@ -9,6 +10,11 @@ import {
   type RecipeInput,
   type RecipeModification,
 } from "@/lib/schemas/recipe";
+import {
+  applyAmountEstimates,
+  missingAmountIndexes,
+  type AmountEstimateResult,
+} from "@/lib/import/estimate-amounts";
 import { normalizeDraft, type NormalizeDraftOptions } from "@/lib/import/normalize";
 import {
   CANONICAL_TAGS,
@@ -220,6 +226,8 @@ export async function extractRecipeFromYoutube(
     "Extract the recipe from this YouTube cooking video's metadata and transcript.",
     "Use spoken quantities and steps when they are clear. Ignore intros, sponsors, subscribe requests and unrelated chat.",
     "If the description contains the written recipe, prefer its exact quantities.",
+    "Cook the recipe in your head before answering: for every spoken number ask which ingredient it belongs to, even when the name is said in a different sentence than the number.",
+    "Never invent a quantity. If the source states no amount for an ingredient, leave amountNumeric and amountMax null.",
     "If the video does not contain a complete recipe, return an empty ingredients list rather than inventing one.",
     "",
     `Video title: ${source.title}`,
@@ -263,6 +271,55 @@ function ingredientLines(draft: RecipeDraft): string[] {
       .filter(Boolean)
       .join(" ");
   });
+}
+
+/**
+ * Suggests amounts for ingredients a spoken recipe never quantified. The AI
+ * only proposes; `applyAmountEstimates` decides what is accepted and marks
+ * every accepted amount as estimated.
+ */
+export async function estimateMissingAmounts(
+  draft: RecipeDraft,
+): Promise<AmountEstimateResult> {
+  const targets = missingAmountIndexes(draft);
+  if (targets.length === 0) return { draft, estimated: 0 };
+
+  const requested = targets.map((index) => {
+    const ingredient = draft.ingredients[index];
+    const parts = [
+      ingredient.item,
+      ingredient.prepNote ? `(${ingredient.prepNote})` : "",
+      ingredient.groupName ? `[${ingredient.groupName}]` : "",
+      ingredient.optional ? "(optional)" : "",
+    ].filter(Boolean);
+    return `${index}. ${parts.join(" ")}`;
+  });
+
+  const prompt = [
+    "This recipe was transcribed from a cooking video that never states some quantities.",
+    `Suggest a realistic amount for each ingredient listed below, for a Danish home cook making ${draft.servings} ${draft.servingLabel}.`,
+    "Use the ingredients that already have amounts, the serving count and the technique in the method to keep the batch consistent.",
+    "Answer with Danish kitchen units only: g, dl, spsk, tsk, stk, fed, knivspids. Never use cups, ounces, pounds or Fahrenheit.",
+    "Give whole household amounts that a person would actually measure, for example 100 g smør, 2 dl sukker, 3 stk æg, 1 tsk natron.",
+    "Use unit null only for a whole count of pieces, such as bananas.",
+    "Estimate every listed index, but return a lower and upper amount only when a range is genuinely common.",
+    "Do not change or repeat ingredients that already have an amount.",
+    "",
+    draftContext(draft),
+    "",
+    "Ingredients without a stated amount (estimate these, keyed by their index):",
+    ...requested,
+  ].join("\n");
+
+  const raw = await completeJson({
+    messages: [userMessage(prompt)],
+    schema: RecipeAmountEstimatesSchema,
+    maxTokens: 2_000,
+    temperature: 0.2,
+    label: "amount estimate",
+  });
+
+  return applyAmountEstimates(draft, raw.amounts);
 }
 
 function draftContext(draft: RecipeDraft): string {

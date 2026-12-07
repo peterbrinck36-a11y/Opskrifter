@@ -58,6 +58,8 @@ export interface IngredientAmountSource {
   amountMax: number | null;
   unit: string | null;
   item: string;
+  /** The source never stated this amount; AI suggested it. Shown as `ca.`. */
+  amountEstimated?: boolean;
 }
 
 /**
@@ -83,7 +85,9 @@ export function formatIngredientAmount(
   }
 
   const scaledMax = amountMax !== null && amountMax > amount ? amountMax : null;
-  return formatQuantityRange(amount, scaledMax, ingredient.unit, ingredient.item, system);
+  const display = formatQuantityRange(amount, scaledMax, ingredient.unit, ingredient.item, system);
+  if (!ingredient.amountEstimated || display.text.startsWith("≈")) return display;
+  return { text: `ca. ${display.text}`, approximate: true };
 }
 
 /** Human-readable serving count, e.g. "4 servings" or "12 cookies". */
