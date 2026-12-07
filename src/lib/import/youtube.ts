@@ -1,5 +1,3 @@
-import * as cheerio from "cheerio";
-
 import { extractRecipeFromYoutube } from "@/lib/ai/recipe";
 import { archiveImageFromUrl, type ArchivedImage } from "@/lib/import/images";
 import type { ImportMeta, ImportMethod } from "@/lib/import/url";
@@ -86,65 +84,107 @@ export function extractYoutubeJson(html: string, marker: string): unknown | null
   }
 }
 
-interface YoutubeCaptionTrack {
-  baseUrl?: string;
-  languageCode?: string;
-  kind?: string;
-}
+// YouTube no longer serves `/api/timedtext` to non-browser clients: it answers
+// 200 with an empty body unless the player attaches a proof-of-origin token.
+// The transcript panel endpoint (`get_panel`) still works, so captions come from
+// there. Its `params` field is protobuf, built from the video id alone.
+// Fallbacks for when the watch page itself is blocked; the page normally
+// supplies both values, so only `key` is pinned to YouTube's public web client.
+const INNERTUBE_API_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8";
+const INNERTUBE_CLIENT_VERSION = "2.20261206.00.00";
+const TRANSCRIPT_PANEL_ID = "PAmodern_transcript_view";
+const TRANSCRIPT_PARAMS_FIELD = 149;
+const MAX_TRANSCRIPT_CHARS = 60_000;
 
-function pickCaptionTrack(player: unknown): YoutubeCaptionTrack | null {
-  if (!player || typeof player !== "object") return null;
-  const captions = (player as { captions?: unknown }).captions;
-  if (!captions || typeof captions !== "object") return null;
-  const renderer = (captions as { playerCaptionsTracklistRenderer?: unknown })
-    .playerCaptionsTracklistRenderer;
-  if (!renderer || typeof renderer !== "object") return null;
-  const tracks = (renderer as { captionTracks?: unknown }).captionTracks;
-  if (!Array.isArray(tracks) || tracks.length === 0) return null;
-
-  const valid = tracks.filter(
-    (track): track is YoutubeCaptionTrack =>
-      Boolean(track) && typeof track === "object" && typeof track.baseUrl === "string",
-  );
-  if (valid.length === 0) return null;
-
-  const preferred =
-    valid.find((track) => track.languageCode === "da") ??
-    valid.find((track) => track.languageCode === "en") ??
-    valid.find((track) => track.languageCode?.startsWith("en")) ??
-    valid[0];
-  return preferred ?? null;
-}
-
-async function fetchCaptionText(baseUrl: string): Promise<string | null> {
-  const url = new URL(baseUrl);
-  url.searchParams.set("fmt", "json3");
-  const result = await safeFetch(url, {
-    maxBytes: 4 * 1024 * 1024,
-    timeoutMs: 20_000,
-    contentTypes: /^(application\/json|text\/xml|text\/plain|application\/xml)$/i,
-    allowMissingContentType: true,
-    accept: "application/json,text/xml,*/*;q=0.8",
-  });
-  const text = result.buffer.toString("utf8");
-
-  try {
-    const data = JSON.parse(text) as {
-      events?: Array<{ segs?: Array<{ utf8?: string }> }>;
-    };
-    const lines = (data.events ?? [])
-      .map((event) => (event.segs ?? []).map((segment) => segment.utf8 ?? "").join(""))
-      .map((line) => line.replace(/\s+/g, " ").trim())
-      .filter((line) => line && line !== "\n");
-    return lines.length > 0 ? lines.join("\n").slice(0, 60_000) : null;
-  } catch {
-    const $ = cheerio.load(text);
-    const lines = $("text")
-      .toArray()
-      .map((element) => $(element).text().replace(/\s+/g, " ").trim())
-      .filter(Boolean);
-    return lines.length > 0 ? lines.join(" ").slice(0, 60_000) : null;
+function varint(value: number): number[] {
+  const bytes: number[] = [];
+  let remaining = value;
+  while (remaining > 0x7f) {
+    bytes.push((remaining & 0x7f) | 0x80);
+    remaining >>>= 7;
   }
+  bytes.push(remaining);
+  return bytes;
+}
+
+function lengthDelimitedField(fieldNumber: number, payload: Buffer): Buffer {
+  return Buffer.concat([
+    Buffer.from([...varint((fieldNumber << 3) | 2), ...varint(payload.length)]),
+    payload,
+  ]);
+}
+
+export function transcriptPanelParams(videoId: string): string {
+  const inner = Buffer.concat([
+    lengthDelimitedField(1, Buffer.from(videoId, "utf8")),
+    Buffer.from([0x18, 0x04]),
+  ]);
+  return lengthDelimitedField(TRANSCRIPT_PARAMS_FIELD, inner).toString("base64");
+}
+
+export function collectTranscriptText(payload: unknown): string {
+  const lines: string[] = [];
+  const visit = (node: unknown): void => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item);
+      return;
+    }
+    const segment = (node as { transcriptSegmentViewModel?: { simpleText?: unknown } })
+      .transcriptSegmentViewModel;
+    if (typeof segment?.simpleText === "string" && segment.simpleText.trim()) {
+      lines.push(segment.simpleText.trim());
+    }
+    for (const value of Object.values(node as Record<string, unknown>)) visit(value);
+  };
+  visit(payload);
+  return lines.join("\n");
+}
+
+interface InnertubeClient {
+  key: string;
+  version: string;
+}
+
+function innertubeClient(html: string): InnertubeClient {
+  return {
+    key: /"INNERTUBE_API_KEY":"([^"]+)"/.exec(html)?.[1] ?? INNERTUBE_API_KEY,
+    version:
+      /"INNERTUBE_CLIENT_VERSION":"([^"]+)"/.exec(html)?.[1] ?? INNERTUBE_CLIENT_VERSION,
+  };
+}
+
+async function fetchTranscript(id: string, client: InnertubeClient): Promise<string | null> {
+  const result = await safeFetch(
+    `https://www.youtube.com/youtubei/v1/get_panel?key=${encodeURIComponent(client.key)}&prettyPrint=false`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        context: {
+          client: {
+            clientName: "WEB",
+            clientVersion: client.version,
+            hl: "en",
+            gl: "US",
+          },
+        },
+        panelId: TRANSCRIPT_PANEL_ID,
+        params: transcriptPanelParams(id),
+      }),
+      headers: {
+        "content-type": "application/json",
+        origin: "https://www.youtube.com",
+        cookie: "CONSENT=YES+cb; SOCS=CAI",
+      },
+      accept: "application/json",
+      maxBytes: 8 * 1024 * 1024,
+      timeoutMs: 20_000,
+      contentTypes: /^application\/json$/i,
+    },
+  );
+
+  const text = collectTranscriptText(JSON.parse(result.buffer.toString("utf8")));
+  return text ? text.slice(0, MAX_TRANSCRIPT_CHARS) : null;
 }
 
 interface YoutubeOembed {
@@ -210,6 +250,10 @@ export async function importRecipeFromYoutube(input: string): Promise<YoutubeImp
   let transcript: string | null = null;
   let method: ImportMethod = "youtube-description";
   let pageHtml: string | null = null;
+  let client: InnertubeClient = {
+    key: INNERTUBE_API_KEY,
+    version: INNERTUBE_CLIENT_VERSION,
+  };
 
   try {
     const page = await fetchHtml(`${videoUrl}&hl=en&gl=US`, {
@@ -218,6 +262,7 @@ export async function importRecipeFromYoutube(input: string): Promise<YoutubeImp
       },
     });
     pageHtml = page.html;
+    client = innertubeClient(pageHtml);
   } catch (error) {
     warnings.push(
       error instanceof Error
@@ -241,19 +286,21 @@ export async function importRecipeFromYoutube(input: string): Promise<YoutubeImp
     title = details?.videoDetails?.title ?? null;
     channel = details?.videoDetails?.author ?? null;
     description = details?.videoDetails?.shortDescription ?? null;
+  }
 
-    const track = pickCaptionTrack(player);
-    if (track?.baseUrl) {
-      try {
-        transcript = await fetchCaptionText(track.baseUrl);
-        if (transcript) method = "youtube-captions";
-      } catch {
-        warnings.push("The video captions could not be downloaded.");
-      }
-    }
-    if (!transcript) {
-      warnings.push("No captions were available; the description was used instead.");
-    }
+  let captionError = false;
+  try {
+    transcript = await fetchTranscript(id, client);
+    if (transcript) method = "youtube-captions";
+  } catch {
+    captionError = true;
+  }
+  if (!transcript) {
+    warnings.push(
+      captionError
+        ? "The video captions could not be downloaded; the description was used instead."
+        : "No captions were available; the description was used instead.",
+    );
   }
 
   if (!title) {

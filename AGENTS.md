@@ -398,6 +398,21 @@ Phase 5 complete (gate passed 2026-12-01):
   correct one sets a 30-day `HttpOnly` cookie and renders `200`. A live
   `POST /api/recipes/[id]/ai-modify` returned a proposal in ~3.2 s
   (`mælk` → `laktosefri mælk`), so the DeepSeek key and model path work.
+- **YouTube captions (post-Phase 5):** YouTube stopped serving
+  `/api/timedtext` to non-browser clients — it answers `200` with an empty body
+  and `text/html` unless the player attaches a proof-of-origin token, so every
+  import fell back to the description with a "captions could not be downloaded"
+  warning. `src/lib/import/youtube.ts` now reads the transcript panel through
+  `youtubei/v1/get_panel` (`panelId: "PAmodern_transcript_view"`) and walks the
+  response for `transcriptSegmentViewModel.simpleText`. The endpoint's `params`
+  is protobuf (field 149 wrapping `{1: videoId, 3: 4}`) and is built from the
+  video id by `transcriptPanelParams()`, so captions work even when the watch
+  page itself is blocked; the client key/version come from the page with
+  hard-coded fallbacks. `safeFetch` gained `method`/`body` for the POST, still
+  behind the SSRF guard. Caption failures now produce one warning instead of
+  two. 107 Vitest tests in 17 files; typecheck, lint, and build pass; a live
+  `/api/import/youtube` call returned `method: "youtube-captions"` with no
+  warnings.
 - Project tree is committed and in sync with `origin/main`; `data/`,
   `.e2e-data/`, `.env*` stay ignored.
 

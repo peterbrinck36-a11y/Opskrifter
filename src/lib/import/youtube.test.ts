@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { canonicalYoutubeUrl, parseYoutubeId } from "./youtube";
+import {
+  canonicalYoutubeUrl,
+  collectTranscriptText,
+  parseYoutubeId,
+  transcriptPanelParams,
+} from "./youtube";
 
 describe("parseYoutubeId", () => {
   it("accepts the common YouTube URL shapes", () => {
@@ -33,5 +38,64 @@ describe("canonicalYoutubeUrl", () => {
     expect(canonicalYoutubeUrl("dQw4w9WgXcQ")).toBe(
       "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     );
+  });
+});
+
+describe("transcriptPanelParams", () => {
+  it("matches the params the watch page sends for a video id", () => {
+    // Captured from youtube.com's own `get_panel` request for dQw4w9WgXcQ.
+    expect(transcriptPanelParams("dQw4w9WgXcQ")).toBe("qgkPCgtkUXc0dzlXZ1hjURgE");
+  });
+});
+
+describe("collectTranscriptText", () => {
+  it("joins the transcript panel segments in order", () => {
+    const payload = {
+      responseContext: {},
+      content: {
+        sectionListRenderer: {
+          contents: [
+            {
+              itemSectionRenderer: {
+                contents: [
+                  {
+                    macroMarkersListItemRenderer: {
+                      item: {
+                        timelineItemViewModel: {
+                          timestamp: "0:01",
+                          contentItems: [
+                            { transcriptSegmentViewModel: { simpleText: "First line" } },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                  {
+                    macroMarkersListItemRenderer: {
+                      item: {
+                        timelineItemViewModel: {
+                          timestamp: "0:09",
+                          contentItems: [
+                            { transcriptSegmentViewModel: { simpleText: "  Second line  " } },
+                            { transcriptSegmentViewModel: { simpleText: "   " } },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    };
+
+    expect(collectTranscriptText(payload)).toBe("First line\nSecond line");
+  });
+
+  it("returns an empty string when the video has no transcript", () => {
+    expect(collectTranscriptText({ responseContext: {}, trackingParams: "x" })).toBe("");
+    expect(collectTranscriptText(null)).toBe("");
   });
 });

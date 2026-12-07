@@ -35,6 +35,8 @@ export interface SafeFetchOptions {
   contentTypes?: RegExp;
   allowMissingContentType?: boolean;
   detectBlocked?: boolean;
+  method?: "GET" | "POST";
+  body?: string;
 }
 
 export interface SafeFetchResult {
@@ -129,7 +131,8 @@ export async function safeFetch(
       let response: Awaited<ReturnType<typeof fetch>>;
       try {
         response = await fetch(current, {
-          method: "GET",
+          method: options.method ?? "GET",
+          body: options.body,
           redirect: "manual",
           dispatcher: agent,
           signal,
