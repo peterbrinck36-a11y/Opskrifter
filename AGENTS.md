@@ -340,6 +340,18 @@ Phase 5 complete (gate passed 2026-12-01):
   ingredients/6 steps, and via archive-only with the 2026-07-16 warning. 101
   Vitest tests in 17 files; typecheck, lint, and build pass. Docker build remains
   unverified locally.
+- **PDF render hardening (post-Phase 5):** `pdfRenderScale()` in
+  `src/lib/import/pdf.ts` clamps the render scale so a single page's pixmap stays
+  within `MAX_RENDER_PIXELS` (12 Mpx, ~36 MB as DeviceRGB) before
+  `page.toPixmap()`. The page box comes from the uploaded PDF, so the old fixed
+  `150/72` factor let a few-KB crafted file force multi-gigabyte pixmap and
+  `asPNG()` allocations across the six rendered pages. A4/Letter/A3/A2 still
+  render at 150 DPI, larger boxes are downscaled instead of rejected, degenerate
+  boxes are skipped, and the upload stays capped at 20 MB. The image import paths
+  already had sharp's `limitInputPixels: 40_000_000`. 104 Vitest tests in 18
+  files; typecheck, lint, and the new `pdf.test.ts` pass. Production build
+  unverified locally: a stale `.next/node_modules` artifact makes `next build`
+  fail with EPERM until `.next` is removed.
 - **Caveat:** Docker itself is not installed on the development machine, so
   `Dockerfile`/`compose.yaml` have not been built locally. Validate with
   `docker compose up -d --build` on the Dockge host.
