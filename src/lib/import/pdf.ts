@@ -14,6 +14,7 @@ const MAX_TEXT_CHARS = 120_000;
 const MAX_RENDER_PAGES = 6;
 const MIN_TEXT_CHARS = 250;
 const RENDER_DPI = 150;
+const MAX_RENDER_PIXELS = 12_000_000;
 
 export interface PdfImportResult {
   draft: RecipeDraft;
@@ -46,6 +47,19 @@ function pdfMeta(
     imageThumbPath: null,
     warnings: warning ? [warning] : [],
   };
+}
+
+/**
+ * A page box comes from the uploaded PDF, so its size is attacker-controlled.
+ * Clamping the scale keeps one rendered pixmap within MAX_RENDER_PIXELS: pages
+ * up to A2 stay at RENDER_DPI, larger boxes render smaller instead of
+ * allocating a multi-gigabyte raster. Returns 0 for unrenderable boxes.
+ */
+export function pdfRenderScale(widthPt: number, heightPt: number): number {
+  if (!(widthPt > 0) || !(heightPt > 0)) return 0;
+  const area = widthPt * heightPt;
+  if (!Number.isFinite(area)) return 0;
+  return Math.min(RENDER_DPI / 72, Math.sqrt(MAX_RENDER_PIXELS / area));
 }
 
 /**
@@ -138,7 +152,9 @@ export async function importRecipeFromPdf(
       let pixmap: mupdf.Pixmap | null = null;
       try {
         page = doc.loadPage(index);
-        const scale = RENDER_DPI / 72;
+        const bounds = page.getBounds();
+        const scale = pdfRenderScale(bounds[2] - bounds[0], bounds[3] - bounds[1]);
+        if (scale <= 0) continue;
         pixmap = page.toPixmap(
           mupdf.Matrix.scale(scale, scale),
           mupdf.ColorSpace.DeviceRGB,
