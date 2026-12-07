@@ -60,6 +60,33 @@ npm run build        # production build (must not touch DB or AI)
 npm run verify       # typecheck + tests + build
 ```
 
+### Docker verification (local, mirrors Dockge)
+
+Verify the image and the Dockge stack on this machine before deploying; an
+untested container is not done. The harness lives outside the repo in
+`C:\Users\peter\Documents\docker test` — its `README.md` is the long form, and
+the `docker-verify` project skill (`.vibe/skills/`) holds the same runbook.
+
+Vibe's shell runs at Low mandatory integrity, so Docker Desktop is reached over
+TCP and every file Docker writes must stay inside that harness folder:
+
+```bash
+D=/c/Users/peter/AppData/Local/Programs/DockerDesktop/resources/bin/docker.exe
+export DOCKER_HOST=tcp://localhost:2375      # Docker Desktop → Settings → General
+export DOCKER_CONFIG="/c/Users/peter/Documents/docker test/.docker"
+export TMP="C:/Users/peter/Documents/docker test/tmp"
+export TEMP="C:/Users/peter/Documents/docker test/tmp"
+cd "/c/Users/peter/Documents/docker test"
+$D compose up -d --build                     # builds main from GitHub, like Dockge
+curl -s localhost:3000/api/health
+$D compose down
+```
+
+`compose.yaml` there mirrors the Dockge stack (`context: …Opskrifter.git#main`,
+`pull_policy: build`, `.env` passthrough, `./data` mount), so a passing run proves
+the deployment path, not the working tree. Turn the 2375 exposure back off
+afterwards: it is unauthenticated root-equivalent access for any local process.
+
 ## 4. Architecture map
 
 ```
@@ -232,6 +259,10 @@ the same `RecipeView`. Saving a variant is one transaction.
   never returns secret values.
 - Wake Lock and Notifications require a secure context: works on localhost and
   HTTPS, not plain-HTTP LAN. Show a status badge and document the limitation.
+- The stack is verified locally by building the same git context Dockge builds,
+  so `main` on GitHub is what gets tested. Unpushed commits are never deployed:
+  compare `git log --oneline -1` with `git ls-remote origin main` before a deploy.
+  Commands and the sandbox caveats: §3 "Docker verification".
 
 ## 10. Phase plan and gates
 
@@ -307,8 +338,8 @@ Phase 5 complete (gate passed 2026-12-01):
   vision. It is a first-class import tab and saves through the same editable
   preview. `pdf-text` and `pdf-ocr` methods; `sourceType: "pdf"`. Typecheck, lint,
   74 Vitest tests, production build, and 16/16 Playwright E2E pass. Live AI
-  extraction could not be re-verified because the configured DeepSeek key now
-  returns 401; both PDF paths reached the AI call before that rejection.
+  extraction was blocked at the time by an expired key returning 401; the AI path
+  itself is verified (see "Live deployment check" below).
 - **Theme & language (post-Phase 5):** class-based dark mode with a warm charcoal/
   forest palette overrides every design token; the root layout reads
   `opskrifter_theme` so server HTML already has `.dark`, and a pre-paint script
@@ -338,8 +369,7 @@ Phase 5 complete (gate passed 2026-12-01):
   Docker runner under `/app/.playwright`; `IMPORT_BROWSER_DISABLED=1` skips the
   browser. Live checks: gourministeriet.dk imported via Chromium with 14
   ingredients/6 steps, and via archive-only with the 2026-07-16 warning. 101
-  Vitest tests in 17 files; typecheck, lint, and build pass. Docker build remains
-  unverified locally.
+  Vitest tests in 17 files; typecheck, lint, and build pass.
 - **PDF render hardening (post-Phase 5):** `pdfRenderScale()` in
   `src/lib/import/pdf.ts` clamps the render scale so a single page's pixmap stays
   within `MAX_RENDER_PIXELS` (12 Mpx, ~36 MB as DeviceRGB) before
@@ -352,11 +382,24 @@ Phase 5 complete (gate passed 2026-12-01):
   files; typecheck, lint, and the new `pdf.test.ts` pass. Production build
   unverified locally: a stale `.next/node_modules` artifact makes `next build`
   fail with EPERM until `.next` is removed.
-- **Caveat:** Docker itself is not installed on the development machine, so
-  `Dockerfile`/`compose.yaml` have not been built locally. Validate with
-  `docker compose up -d --build` on the Dockge host.
-- Project files remain uncommitted; `data/`, `.e2e-data/`, and `.env.local` are
-  ignored.
+- **Live deployment check (2026-12-07):** the image is now built and run locally,
+  on Windows 11 with Docker Desktop (Engine 29.10.1, Compose v5.8.1, buildx
+  v0.39.0, Linux containers). `docker build` from the repo and
+  `docker compose up -d --build` from the Dockge-shaped stack both pass; BuildKit
+  cloned `main` at `00de61c`, i.e. the deployment path, not the working tree.
+  Verified: `HEALTHCHECK` reaches `healthy`; `/api/health` reports
+  `database: "ok"` and `aiConfigured: true`; migrations create every table on the
+  bind mount; the entrypoint drops to `nextjs` and writes `/app/data`; `sharp`
+  encodes WebP in the runner; `mupdf` loads through `import()` so
+  `POST /api/import/pdf` returns `400 INVALID_PDF` for a page-less PDF rather than
+  a module error; Chromium and the headless shell are present under
+  `/app/.playwright`. With `APP_PASSWORD` set, `/` redirects `307` to `/login`,
+  `/api/recipes` returns `401`, a wrong password returns `/login?error=1`, and the
+  correct one sets a 30-day `HttpOnly` cookie and renders `200`. A live
+  `POST /api/recipes/[id]/ai-modify` returned a proposal in ~3.2 s
+  (`mælk` → `laktosefri mælk`), so the DeepSeek key and model path work.
+- Project tree is committed and in sync with `origin/main`; `data/`,
+  `.e2e-data/`, `.env*` stay ignored.
 
 
 <!-- BEGIN:nextjs-agent-rules -->
